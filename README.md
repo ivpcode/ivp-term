@@ -1,59 +1,138 @@
-# Welcome to Your New Wails3 Project!
+<div align="center">
 
-Congratulations on generating your Wails3 application! This README will guide you through the next steps to get your project up and running.
+# ivp**term**
 
-## Getting Started
+**A terminal for people who got bored of their terminal.**
 
-1. Navigate to your project directory in the terminal.
+Go + xterm.js · a sidebar that remembers every session you forgot you opened · real tabs, real windows, real menus.
 
-2. To run your application in development mode, use the following command:
+[![CI](https://github.com/ivpcode/ivp-term/actions/workflows/ci.yml/badge.svg)](https://github.com/ivpcode/ivp-term/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ivpcode/ivp-term?include_prereleases&sort=semver)](https://github.com/ivpcode/ivp-term/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-7aa2ff.svg)](LICENSE)
 
-   ```
-   wails3 dev
-   ```
+</div>
 
-   This will start your application and enable hot-reloading for both frontend and backend changes.
+---
 
-3. To build your application for production, use:
+## Why
 
-   ```
-   wails3 build
-   ```
+macOS Terminal does its job. It just does it the same way it did in 2005.
+ivpterm is a small, hackable terminal that keeps track of your sessions for you,
+looks good doing it, and runs the same on macOS, Windows and Linux.
 
-   This will create a production-ready executable in the `build` directory.
+## Features
 
-## Exploring Wails3 Features
+- 🗂 **Session sidebar** — collapsible and resizable. It lists every shell in every window
+  with its live title, working directory and status (running, background output, bell, exited).
+  Click a session in another window to jump straight to it.
+- 🪟 **Windows and tabs** — new window, new tab, duplicate tab (same cwd), rename, close,
+  ⌘1…⌘9, next/previous tab.
+- 🍔 **A complete native menu bar** — Shell, Edit, View, Window, Help, with platform-correct
+  shortcuts (⌘ on macOS, Ctrl+Shift on Windows/Linux, so `^C` stays yours).
+- ⚡ **xterm.js** with WebGL rendering, true colour, Unicode 11, clickable links,
+  10k-line scrollback, find-in-buffer and font zoom.
+- 🐚 **Real PTYs** — Unix PTY on macOS/Linux, ConPTY on Windows. Your login shell, your `PATH`.
+- ⌥ **Option is not Meta** on macOS by default, so `@ # [ ] { }` work on non-US keyboards.
+- 📦 **Installers on every release**: `.dmg`, `.exe`, `.deb`.
 
-Now that you have your project set up, it's time to explore the features that Wails3 offers:
+## Install
 
-1. **Check out the examples**: The best way to learn is by example. Visit the `examples` directory in the `v3/examples` directory to see various sample applications.
+Grab the latest build from the **[Releases page](https://github.com/ivpcode/ivp-term/releases)**.
 
-2. **Run an example**: To run any of the examples, navigate to the example's directory and use:
+| Platform | File | Notes |
+|---|---|---|
+| macOS 12+ (Apple Silicon & Intel) | `ivpterm-<ver>-macos-universal.dmg` | Drag to Applications. The build is ad-hoc signed: on first launch right-click → **Open**. |
+| Windows 10/11 | `ivpterm-<ver>-windows-amd64-setup.exe` | Installs WebView2 if missing. |
+| Ubuntu 24.04+ / Debian 13+ | `ivpterm_<ver>_amd64.deb` | `sudo apt install ./ivpterm_<ver>_amd64.deb` |
 
-   ```
-   go run .
-   ```
+## Keyboard shortcuts
 
-   Note: Some examples may be under development during the alpha phase.
+| Action | macOS | Windows / Linux |
+|---|---|---|
+| New window | ⌘N | Ctrl+Shift+N |
+| New tab | ⌘T | Ctrl+Shift+T |
+| Duplicate tab | ⌘D | Ctrl+Shift+D |
+| Close tab | ⌘W | Ctrl+Shift+W |
+| Rename tab | ⌘R | Ctrl+Shift+R |
+| Toggle sidebar | ⌘S | Ctrl+Shift+S |
+| Copy / Paste | ⌘C / ⌘V | Ctrl+Shift+C / Ctrl+Shift+V |
+| Find | ⌘F | Ctrl+Shift+F |
+| Clear buffer | ⌘K | Ctrl+Shift+K |
+| Zoom in / out / reset | ⌘= / ⌘- / ⌘0 | Ctrl+= / Ctrl+- / Ctrl+0 |
+| Go to tab 1…9 | ⌘1…⌘9 | Alt+1…Alt+9 |
+| Next / previous tab | ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab |
 
-3. **Explore the documentation**: Visit the [Wails3 documentation](https://v3.wails.io/) for in-depth guides and API references.
+## Build from source
 
-4. **Join the community**: Have questions or want to share your progress? Join the [Wails Discord](https://discord.gg/JDdSxwjhGf) or visit the [Wails discussions on GitHub](https://github.com/wailsapp/wails/discussions).
+Requirements: **Go 1.26+**, **Node 22+**, and the [Wails v3 CLI](https://v3.wails.io).
 
-## Project Structure
+```bash
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+```
 
-Take a moment to familiarize yourself with your project structure:
+On Linux you also need GTK 4 and WebKitGTK 6:
 
-- `frontend/`: Contains your frontend code (HTML, CSS, JavaScript/TypeScript)
-- `main.go`: The entry point of your Go backend
-- `app.go`: Define your application structure and methods here
-- `wails.json`: Configuration file for your Wails project
+```bash
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+```
 
-## Next Steps
+Then, from the repository root:
 
-1. Modify the frontend in the `frontend/` directory to create your desired UI.
-2. Add backend functionality in `main.go`.
-3. Use `wails3 dev` to see your changes in real-time.
-4. When ready, build your application with `wails3 build`.
+```bash
+wails3 dev          # run with hot reload
+```
 
-Happy coding with Wails3! If you encounter any issues or have questions, don't hesitate to consult the documentation or reach out to the Wails community.
+```bash
+wails3 build        # produce bin/ivpterm
+```
+
+```bash
+wails3 package      # .app on macOS, NSIS .exe on Windows, .deb on Linux
+```
+
+## How it works
+
+```
+Go (Wails v3)                                   Webview (per window)
+ App ── native menu, windows                     xterm.js tabs
+  └─ TerminalService ◄── bindings / events ──►   sidebar, tab bar, find
+       └─ session.Manager ── go-pty ── your shell
+```
+
+The Go side owns the PTYs and streams their output to the windows as events. The
+frontend is plain TypeScript and xterm.js, with no UI framework. The full design,
+including the event contract, menu map and roadmap, is in **[docs/SPEC.md](docs/SPEC.md)**.
+
+```
+.
+├── main.go, app.go           # entry point, windows, menu
+├── terminalservice.go        # API bound to the frontend
+├── internal/session/         # PTY lifecycle & session registry
+├── frontend/src/             # TypeScript UI (xterm.js)
+├── build/                    # per-platform packaging (Wails)
+└── .github/workflows/        # CI + release (dmg, exe, deb)
+```
+
+## Releasing
+
+Push a semver tag and GitHub Actions does the rest:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The [release workflow](.github/workflows/release.yml) builds the universal `.dmg`,
+the Windows installer and the `.deb`, then publishes them with SHA-256 checksums.
+
+## Roadmap
+
+Settings panel and themes → split panes → session restore and shell integration → SSH profiles.
+See [docs/SPEC.md § Roadmap](docs/SPEC.md#9-roadmap).
+
+## Contributing
+
+Issues and PRs are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## License
+
+[MIT](LICENSE) © ivpcode

@@ -1,0 +1,247 @@
+# ivpterm — Specification
+
+> Status: **draft v0.1** · Last update: 2026-12-04
+
+ivpterm is a cross-platform terminal emulator built because the default macOS
+Terminal got boring. It pairs a Go backend that owns real pseudo-terminals with
+an [xterm.js](https://xtermjs.org) frontend rendered in a native webview through
+[Wails v3](https://v3.wails.io).
+
+---
+
+## 1. Goals
+
+| # | Goal |
+|---|------|
+| G1 | A fast, good-looking terminal that feels native on macOS, Windows and Linux. |
+| G2 | A **collapsible session sidebar** that tracks every shell across every window. |
+| G3 | A **complete native menu bar** (windows, tabs, edit, view, window, help) with platform-correct shortcuts. |
+| G4 | Multiple windows and multiple tabs per window. |
+| G5 | One-click installers on every release: **`.dmg`** (macOS), **`.exe`** (Windows), **`.deb`** (Debian/Ubuntu). |
+| G6 | A single Go module, easy to hack on: `wails3 dev` and you're in. |
+
+### Non-goals (for now)
+
+- Being a multiplexer (no detach/attach like tmux — use tmux inside ivpterm).
+- SSH client / connection manager (roadmap, see §9).
+- Plugin system.
+
+---
+
+## 2. Architecture
+
+```
+┌────────────────────────── ivpterm process ──────────────────────────┐
+│                                                                     │
+│  Go (Wails v3 app)                       Webview (one per window)   │
+│  ┌──────────────────────────┐            ┌────────────────────────┐ │
+│  │ App                      │  bindings  │ main.ts                │ │
+│  │  ├─ native menu          │◄──────────►│  ├─ Sidebar            │ │
+│  │  ├─ window lifecycle     │   events   │  ├─ Tab bar            │ │
+│  │  └─ TerminalService ─────┼───────────►│  ├─ Find bar           │ │
+│  │       └─ session.Manager │            │  └─ Tab × N            │ │
+│  │            └─ PTY × N    │            │       └─ xterm.js      │ │
+│  └──────────────────────────┘            └────────────────────────┘ │
+│              │                                                      │
+│      go-pty (Unix PTY / Windows ConPTY)                             │
+│              │                                                      │
+│        $SHELL / pwsh / cmd                                          │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### 2.1 Backend (Go)
+
+| Package / file | Responsibility |
+|---|---|
+| `main.go` | Entry point, embeds `frontend/dist`, holds `Version` (set via `-ldflags`). |
+| `app.go` | Wails app, window factory, native menu, shortcut mapping, single-instance. |
+| `terminalservice.go` | Service bound to the frontend; translates calls/events ↔ `session.Manager`. |
+| `internal/session` | PTY lifecycle, shell discovery, environment, cwd lookup, session registry. |
+
+**PTY layer**: [`github.com/aymanbagabas/go-pty`](https://github.com/aymanbagabas/go-pty)
+— one API over Unix PTYs and Windows ConPTY.
+
+**Shell selection**
+
+| OS | Shell |
+|---|---|
+| macOS / Linux | `$SHELL -l` (login shell, so GUI-launched apps get the user's `PATH`). Fallback: `/bin/zsh` (macOS), `/bin/bash` (Linux). |
+| Windows | `pwsh.exe` → `powershell.exe` → `%COMSPEC%` |
+
+**Environment** exported to shells: `TERM=xterm-256color`, `COLORTERM=truecolor`,
+`TERM_PROGRAM=ivpterm`, `TERM_PROGRAM_VERSION=<version>`. Variables leaked
+by a parent terminal (`TERM_SESSION_ID`, …) are stripped.
+
+### 2.2 Frontend (TypeScript + Vite)
+
+| File | Responsibility |
+|---|---|
+| `src/main.ts` | Window state: tabs, sidebar, find bar, menu-action dispatch, events. |
+| `src/tab.ts` | One xterm.js instance + addons, bound to one session id. |
+| `src/theme.ts` | Colour themes (default: *Midnight*). |
+| `src/prefs.ts` | Persisted UI preferences (`localStorage`). |
+| `src/types.ts` | Event names and payload types shared with Go. |
+
+xterm.js addons: `fit`, `search`, `web-links`, `unicode11`, `webgl` (falls back
+to the DOM renderer when WebGL is unavailable).
+
+### 2.3 Backend ↔ frontend contract
+
+**Bound methods** (`TerminalService`)
+
+| Method | Description |
+|---|---|
+| `Create(window, cwd, cols, rows) → SessionInfo` | Spawn a shell for a window. Empty `cwd` = home. |
+| `Write(id, data)` | Keyboard input. |
+| `Resize(id, cols, rows)` | Propagate terminal size to the PTY. |
+| `Close(id)` | Kill the shell and drop the session. |
+| `SetTitle(id, title)` / `SetCwd(id, cwd)` | Report OSC 0/2 title and OSC 7 cwd. |
+| `Rename(id, name)` | User-defined name (empty = automatic title). |
+| `List() → []SessionInfo` | Every session, every window. |
+| `Focus(id)` | Raise the owning window and select the session. |
+| `NewWindow()` / `Version()` / `HomeDir()` | Misc. |
+
+**Events** (Go → all windows; each window filters by its own name / session ids)
+
+| Event | Payload |
+|---|---|
+| `pty:data` | `{id, data}` — `data` is base64 (raw bytes may split UTF-8 sequences). |
+| `pty:exit` | `{id, code}` |
+| `sessions:changed` | `SessionInfo[]` — full registry snapshot. |
+| `session:focus` | `{window, id}` |
+| `menu:action` | `{window, action}` — menu click routed to the focused window. |
+
+`SessionInfo = {id, window, title, name, cwd, shell, pid, running, exitCode, createdAt}`
+
+---
+
+## 3. Windows & tabs
+
+- The app opens with one window containing one tab.
+- **New Window** opens a fresh window with one tab in `$HOME`.
+- **New Tab** opens a tab in `$HOME`; **Duplicate Tab** opens one in the current tab's cwd.
+- Closing the last tab closes the window. Closing a window kills its shells.
+- On macOS, closing the last window keeps the app running (like Terminal.app);
+  clicking the Dock icon opens a new window. On Windows/Linux the app exits.
+- Single instance: launching ivpterm again opens a new window in the running instance.
+- A shell that exits with code `0` closes its tab; a non-zero exit keeps the tab
+  with a *"Process exited — press any key to close"* hint.
+- Tabs show: title (user name › shell title › shell name), the `⌘N`/`Alt+N` hint
+  for the first nine tabs, an activity dot for background output, and a close button.
+  Middle-click closes a tab; double-click renames it; double-click on empty tab-bar
+  space opens a new tab.
+
+## 4. Session sidebar
+
+The left sidebar is the heart of ivpterm.
+
+- **Collapsible**: toggle from *View › Toggle Sidebar*, the tab-bar button, or the
+  shortcut. Animated slide; state persisted.
+- **Resizable**: drag the edge (180–420 px); width persisted.
+- **Sections**
+  - *This window* — sessions of the current window, in tab order.
+  - *Other windows* — sessions living in other windows; clicking one raises that
+    window and selects the tab. Hidden when empty.
+- **Each item shows**
+  - status dot: green = running, grey = exited, blue = new output in background, amber = bell;
+  - title (user name › shell title);
+  - working directory (`~`-shortened, truncated from the left so the leaf stays visible).
+- **Actions**: click = select, double-click = rename inline (Enter/Esc), × = close.
+- Footer: total session count and app version.
+
+Working directory source: OSC 7 from the shell (all platforms) and `/proc/<pid>/cwd`
+polling on Linux. macOS/Windows native lookup is on the roadmap.
+
+## 5. Menu bar
+
+Shortcuts use **⌘** on macOS and **Ctrl+Shift** on Windows/Linux, because plain
+`Ctrl+<letter>` belongs to the shell (`^C`, `^W`, `^T`, …).
+
+| Menu | Item | macOS | Windows / Linux |
+|---|---|---|---|
+| *ivpterm* (macOS only) | About, Services, Hide, Quit… | system | — |
+| **Shell** | New Window | ⌘N | Ctrl+Shift+N |
+| | New Tab | ⌘T | Ctrl+Shift+T |
+| | Duplicate Tab | ⌘D | Ctrl+Shift+D |
+| | Rename Tab… | ⌘R | Ctrl+Shift+R |
+| | Close Tab | ⌘W | Ctrl+Shift+W |
+| | Close Window | ⇧⌘W | Alt+F4 |
+| | Quit | (app menu) ⌘Q | Ctrl+Shift+Q |
+| **Edit** | Copy | ⌘C | Ctrl+Shift+C |
+| | Paste | ⌘V | Ctrl+Shift+V |
+| | Select All | ⌘A | Ctrl+Shift+A |
+| | Clear Buffer | ⌘K | Ctrl+Shift+K |
+| | Find… | ⌘F | Ctrl+Shift+F |
+| | Find Next | ⌘G | Ctrl+Shift+G |
+| **View** | Toggle Sidebar | ⌘S | Ctrl+Shift+S |
+| | Bigger / Smaller / Actual Size | ⌘= / ⌘- / ⌘0 | Ctrl+= / Ctrl+- / Ctrl+0 |
+| | Toggle Full Screen | ⌃⌘F | F11 |
+| **Window** | Minimise, Zoom | system | system |
+| | Show Next / Previous Tab | ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab |
+| | Select Tab 1…9 | ⌘1…⌘9 (⌘9 = last) | Alt+1…Alt+9 |
+| | Bring All to Front | system | — |
+| **Help** | ivpterm on GitHub, Report an Issue… | | + About |
+
+Menu items that act on a tab are sent to the **focused window** as `menu:action`.
+
+## 6. Terminal behaviour
+
+- xterm.js with 10 000 lines of scrollback, bar cursor, blink, Unicode 11 widths,
+  true colour, clickable URLs (opened in the default browser).
+- Font: JetBrains Mono → SF Mono → Menlo → Consolas → DejaVu Sans Mono; size 8–32, default 13.
+- **Option key on macOS is *not* Meta** by default so that non-US layouts can type
+  `@ # [ ] { }`. (Configurable in a future settings panel.)
+- Copy/paste go through the native clipboard via the Wails runtime and also work in
+  text inputs (rename, find).
+- Find bar: incremental search with match highlighting, Enter / Shift+Enter, Esc to close.
+
+## 7. Visual design
+
+Dark, quiet, content-first. Default palette *Midnight*:
+
+| Token | Value | Use |
+|---|---|---|
+| `--bg` | `#0e1016` | terminal background |
+| `--bg-sidebar` | `#14171f` @ 92 % | sidebar (translucent on macOS) |
+| `--fg` | `#d7dae0` | text |
+| `--fg-dim` | `#7d8492` | secondary text |
+| `--accent` | `#7aa2ff` | selection, active, activity |
+| `--ok` / `--warn` / `--err` | `#7ee2a8` / `#ffcb6b` / `#ff6b7a` | status |
+
+macOS uses a hidden-inset title bar: the traffic lights sit in the sidebar header
+(or in the tab bar when the sidebar is collapsed) and the tab bar is draggable.
+
+## 8. Packaging & releases
+
+| Platform | Artifact | Built on | Notes |
+|---|---|---|---|
+| macOS | `ivpterm-<ver>-macos-universal.dmg` | `macos-latest` | Universal (arm64 + amd64), ad-hoc signed. Notarisation when secrets are configured. |
+| Windows | `ivpterm-<ver>-windows-amd64-setup.exe` | `windows-latest` | NSIS installer, bundles the WebView2 bootstrapper. |
+| Linux | `ivpterm_<ver>_amd64.deb` | `ubuntu-24.04` | Depends on `libgtk-4-1`, `libwebkitgtk-6.0-4` (Ubuntu 24.04+, Debian 13+). |
+
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`, which stamps the
+version into `build/config.yml` and the binary (`-X main.Version`), builds the three
+installers and attaches them, plus SHA-256 checksums, to a GitHub Release.
+`ci.yml` builds every push / PR on all three OSes.
+
+## 9. Roadmap
+
+| Milestone | Scope |
+|---|---|
+| **0.1** (this) | PTY sessions, tabs, windows, sidebar, full menus, find, zoom, installers. |
+| 0.2 | Settings panel (font, theme, Option-as-Meta, shell, close-on-exit), config file `~/.config/ivpterm/config.toml`. |
+| 0.3 | Themes (light, Solarized, user themes), drag-to-reorder tabs, drag a tab to another window. |
+| 0.4 | Split panes. Native cwd lookup on macOS (`proc_pidinfo`) and Windows. |
+| 0.5 | Session restore on relaunch (layout + cwd), shell integration scripts (OSC 7/133, command status in sidebar). |
+| later | SSH profiles, command palette, quick-terminal hotkey window, auto-update. |
+
+## 10. Acceptance criteria for 0.1
+
+1. Launching the app shows a window with a working login shell in `$HOME`.
+2. ⌘T / Ctrl+Shift+T opens a tab; ⌘N / Ctrl+Shift+N opens a window; each appears in every window's sidebar.
+3. Clicking a session in *Other windows* focuses the right window and tab.
+4. `exit` closes the tab; closing the last tab closes the window.
+5. Resizing the window resizes the PTY (`tput cols` changes).
+6. `vim`, `htop`, `less` render correctly; UTF-8 and emoji are intact.
+7. Sidebar toggles, resizes and remembers its state across launches.
+8. A `vX.Y.Z` tag produces `.dmg`, `.exe` and `.deb` on the Release page.
