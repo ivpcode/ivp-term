@@ -1,0 +1,25 @@
+/** Mirrors session.Info in internal/session/manager.go. */
+export interface SessionInfo {
+    id: string;
+    window: string;
+    title: string;
+    name: string;
+    cwd: string;
+    shell: string;
+    pid: number;
+    running: boolean;
+    exitCode: number;
+    createdAt: string;
+}
+
+export interface DataEvent { id: string; data: string }
+export interface ExitEvent { id: string; code: number }
+export interface TargetEvent { window: string; id?: string; action?: string }
+
+export const Events = {
+    Data: "pty:data",
+    Exit: "pty:exit",
+    SessionsChanged: "sessions:changed",
+    FocusSession: "session:focus",
+    MenuAction: "menu:action",
+} as const;

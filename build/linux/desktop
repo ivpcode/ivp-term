@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=ivpterm
+Comment=A terminal you won't get bored of
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/ivpterm %u
+Terminal=false
+Type=Application
+Icon=ivpterm
+Categories=Utility;
+StartupWMClass=ivpterm
+
+ 

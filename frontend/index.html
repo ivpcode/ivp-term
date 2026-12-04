@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>ivpterm</title>
+</head>
+<body>
+<div id="app" class="app">
+    <aside id="sidebar" class="sidebar" aria-label="Sessions">
+        <div class="sidebar-head drag">
+            <span class="brand">ivp<span class="brand-accent">term</span></span>
+            <button id="sidebar-new" class="icon-btn no-drag" title="New tab">
+                <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+            </button>
+        </div>
+        <div class="sidebar-scroll">
+            <section class="group">
+                <h2 class="group-title">This window</h2>
+                <ul id="list-local" class="session-list"></ul>
+            </section>
+            <section class="group" id="group-remote" hidden>
+                <h2 class="group-title">Other windows</h2>
+                <ul id="list-remote" class="session-list"></ul>
+            </section>
+        </div>
+        <div class="sidebar-foot">
+            <span id="session-count">0 sessions</span>
+            <span id="app-version"></span>
+        </div>
+    </aside>
+    <div id="sidebar-resizer" class="resizer" title="Drag to resize"></div>
+
+    <main class="workspace">
+        <header id="tabbar" class="tabbar drag">
+            <button id="sidebar-toggle" class="icon-btn no-drag" title="Toggle sidebar">
+                <svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></svg>
+            </button>
+            <div id="tabs" class="tabs no-drag" role="tablist"></div>
+            <button id="tab-new" class="icon-btn no-drag" title="New tab">
+                <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+            </button>
+            <div class="tabbar-fill"></div>
+        </header>
+        <div id="terminals" class="terminals"></div>
+        <div id="findbar" class="findbar" hidden>
+            <input id="find-input" type="text" placeholder="Find" spellcheck="false" autocomplete="off"/>
+            <button id="find-prev" class="icon-btn" title="Previous"><svg viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></svg></button>
+            <button id="find-next" class="icon-btn" title="Next"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+            <button id="find-close" class="icon-btn" title="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+        </div>
+    </main>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

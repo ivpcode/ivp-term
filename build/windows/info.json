@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.0.1",
+		"product_version": "0.0.1"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.0.1",
+			"ProductVersion": "0.0.1",
+			"CompanyName": "ivpcode",
+			"FileDescription": "A terminal you won't get bored of",
+			"LegalCopyright": "(c) 2026, ivpcode",
+			"ProductName": "ivpterm",
+			"Comments": "Go + xterm.js terminal emulator"
+		}
+	}
+}
