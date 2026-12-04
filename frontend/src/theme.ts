@@ -153,7 +153,7 @@ export function applyUi(s: Scheme): void {
 
 /** Terminal fonts offered in Settings. "custom" lets the user type any installed font. */
 export const FONTS: {id: string; label: string; css: string}[] = [
-    {id: "system", label: "System monospace", css: "ui-monospace"},
+    {id: "system", label: "System monospace", css: '"SF Mono", Menlo, Monaco'},
     {id: "vt323", label: "VT323 (80s terminal, bundled)", css: '"VT323"'},
     {id: "sf-mono", label: "SF Mono", css: '"SF Mono"'},
     {id: "menlo", label: "Menlo", css: "Menlo"},
@@ -166,7 +166,9 @@ export const FONTS: {id: string; label: string; css: string}[] = [
     {id: "courier", label: "Courier New", css: '"Courier New"'},
 ];
 
-const FALLBACK = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
+// No ui-monospace here: WebKit resolves it in the DOM but not in canvas text, so xterm
+// measured one font and drew glyphs with another, clipping them (">" became "-" or "_").
+const FALLBACK = '"SF Mono", Menlo, Monaco, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
 
 export function fontStack(id: string, custom: string): string {
     if (id === "custom" && custom.trim()) return `"${custom.trim().replace(/"/g, "")}", ${FALLBACK}`;

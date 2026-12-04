@@ -19,9 +19,10 @@ export interface TabCallbacks {
     onTitle(title: string): void;
     onCwd(cwd: string): void;
     onBell(): void;
+    onFocus(): void;
 }
 
-/** One terminal tab: an xterm.js instance bound to a backend PTY session. */
+/** One terminal pane: an xterm.js instance bound to a backend PTY session. A tab holds one or more. */
 export class Tab {
     id = "";
     readonly el: HTMLDivElement;
@@ -60,6 +61,7 @@ export class Tab {
         this.term.unicode.activeVersion = "11";
 
         this.term.open(this.el);
+        void this.reloadFont(look);
         try {
             const webgl = new WebglAddon();
             webgl.onContextLoss(() => webgl.dispose());
@@ -75,6 +77,7 @@ export class Tab {
         this.term.onResize(({cols, rows}) => cb.onResize(cols, rows));
         this.term.onTitleChange((t) => cb.onTitle(t));
         this.term.onBell(() => cb.onBell());
+        this.term.textarea?.addEventListener("focus", () => cb.onFocus());
         // OSC 7: file://host/path — emitted by shells with integration enabled.
         this.term.parser.registerOscHandler(7, (data) => {
             try {
@@ -89,20 +92,17 @@ export class Tab {
         this.term.write(bytes);
     }
 
-    show(): void {
-        this.el.classList.add("active");
+    /** Makes this the pane that receives input. */
+    focus(): void {
         this.activity = false;
         this.bell = false;
         this.refit();
         this.term.focus();
     }
 
-    hide(): void {
-        this.el.classList.remove("active");
-    }
-
     refit(): void {
-        if (!this.el.classList.contains("active")) return;
+        // Hidden tabs keep their size (visibility, not display), so fitting is safe.
+        if (!this.el.isConnected || this.el.clientWidth === 0) return;
         try {
             this.fit.fit();
         } catch { /* not attached yet */ }
@@ -112,6 +112,22 @@ export class Tab {
         this.term.options.fontSize = look.fontSize;
         this.term.options.fontFamily = look.fontFamily;
         this.term.options.theme = look.theme;
+        this.refit();
+        void this.reloadFont(look);
+    }
+
+    // A web font that finishes loading after xterm measured the cell leaves glyphs
+    // rasterised with the wrong metrics. Wait for it, then re-measure and redraw.
+    private async reloadFont(look: TabLook): Promise<void> {
+        try {
+            await document.fonts.load(`${look.fontSize}px ${look.fontFamily}`);
+            await document.fonts.ready;
+        } catch { /* ignore */ }
+        if (this.term.options.fontFamily !== look.fontFamily) return;
+        // Re-setting the family forces xterm to measure the cell again.
+        this.term.options.fontFamily = look.fontFamily + " ";
+        this.term.options.fontFamily = look.fontFamily;
+        this.term.refresh(0, this.term.rows - 1);
         this.refit();
     }
 

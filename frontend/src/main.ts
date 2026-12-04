@@ -28,44 +28,92 @@ const decoder = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(
 
 let windowName = "";
 let home = "";
-let tabs: Tab[] = [];
-let active: Tab | null = null;
-let sessions: SessionInfo[] = [];
 let renaming: string | null = null;
+let sessions: SessionInfo[] = [];
 
 // PTY output can arrive before Create() resolves with the new id: park it.
 let creating = 0;
 const early = new Map<string, Uint8Array[]>();
 
-// ---------------------------------------------------------------- tabs
+// ---------------------------------------------------------------- tabs and panes
+
+/** "" until the first split; then every later split in the tab follows it. */
+type Dir = "" | "v" | "h";
+
+/** A tab: one or more panes laid out in a single row (v) or column (h). */
+interface TabGroup {
+    el: HTMLDivElement;
+    panes: Tab[];
+    dir: Dir;
+    focus: Tab | null;
+}
+
+let tabs: TabGroup[] = [];
+let current: TabGroup | null = null; // the visible tab
+let active: Tab | null = null; // the focused pane of the visible tab
+const weights = new WeakMap<Tab, number>(); // relative pane sizes
+
+const allPanes = () => tabs.flatMap((g) => g.panes);
+const findPane = (id: string) => allPanes().find((p) => p.id === id);
+const groupOf = (p: Tab) => tabs.find((g) => g.panes.includes(p));
 
 async function newTab(cwd = ""): Promise<void> {
-    const tab: Tab = new Tab(terminalsEl, look(), isMac, {
+    const el = document.createElement("div");
+    el.className = "tabgroup";
+    terminalsEl.appendChild(el);
+    const group: TabGroup = {el, panes: [], dir: "", focus: null};
+    tabs.push(group);
+    await addPane(group, cwd, null);
+}
+
+/** Splits the focused pane. The tab's first split fixes its orientation. */
+function split(dir: "v" | "h"): void {
+    if (!current || !active) return;
+    if (!current.dir) current.dir = dir;
+    void addPane(current, info(active.id)?.cwd ?? "", active);
+}
+
+async function addPane(group: TabGroup, cwd: string, after: Tab | null): Promise<void> {
+    const pane: Tab = new Tab(group.el, look(), isMac, {
         onInput: (d) => {
-            if (tab.exited) return closeTab(tab);
-            if (tab.id) void API.Write(tab.id, d);
+            if (pane.exited) return closePane(pane);
+            if (pane.id) void API.Write(pane.id, d);
         },
-        onResize: (c, r) => tab.id && void API.Resize(tab.id, c, r),
-        onTitle: (t) => tab.id && void API.SetTitle(tab.id, t),
-        onCwd: (p) => tab.id && void API.SetCwd(tab.id, p),
+        onResize: (c, r) => pane.id && void API.Resize(pane.id, c, r),
+        onTitle: (t) => pane.id && void API.SetTitle(pane.id, t),
+        onCwd: (p) => pane.id && void API.SetCwd(pane.id, p),
         onBell: () => {
-            if (tab !== active) {
-                tab.bell = true;
+            if (pane !== active) {
+                pane.bell = true;
+                render();
+            }
+        },
+        onFocus: () => {
+            if (group.focus === pane && active === pane) return;
+            group.focus = pane;
+            if (current === group) {
+                active = pane;
+                pane.activity = pane.bell = false;
                 render();
             }
         },
     });
-    tabs.push(tab);
-    activate(tab);
+    const at = after ? group.panes.indexOf(after) + 1 : group.panes.length;
+    group.panes.splice(at, 0, pane);
+    // A new pane resets the tab to equal sizes.
+    group.panes.forEach((p) => weights.set(p, 1));
+    group.focus = pane;
+    layout(group);
+    activate(group);
 
     creating++;
     try {
-        const info = await API.Create(windowName, cwd, tab.term.cols, tab.term.rows);
-        tab.id = info.id;
-        for (const chunk of early.get(tab.id) ?? []) tab.write(chunk);
+        const s = await API.Create(windowName, cwd, pane.term.cols, pane.term.rows);
+        pane.id = s.id;
+        for (const chunk of early.get(pane.id) ?? []) pane.write(chunk);
     } catch (err) {
-        tab.term.write(`\x1b[31mivpterm: could not start shell: ${err}\x1b[0m\r\n`);
-        tab.markExited();
+        pane.term.write(`\x1b[31mivpterm: could not start shell: ${err}\x1b[0m\r\n`);
+        pane.markExited();
     } finally {
         early.clear();
         creating--;
@@ -73,36 +121,132 @@ async function newTab(cwd = ""): Promise<void> {
     render();
 }
 
-function activate(tab: Tab | undefined): void {
-    if (!tab) return;
-    if (active && active !== tab) active.hide();
-    active = tab;
-    tab.show();
+/** Puts a tab's panes in order with draggable dividers between them. */
+function layout(group: TabGroup): void {
+    group.el.classList.toggle("h", group.dir === "h");
+    group.el.classList.toggle("multi", group.panes.length > 1);
+    const children: HTMLElement[] = [];
+    group.panes.forEach((p, i) => {
+        if (i > 0) children.push(divider(group, i));
+        p.el.style.flex = `${weights.get(p) ?? 1} 1 0`;
+        children.push(p.el);
+    });
+    group.el.replaceChildren(...children);
+    requestAnimationFrame(() => group.panes.forEach((p) => p.refit()));
+}
+
+function divider(group: TabGroup, i: number): HTMLElement {
+    const d = document.createElement("div");
+    d.className = "divider";
+    d.onmousedown = (e) => {
+        e.preventDefault();
+        const a = group.panes[i - 1];
+        const b = group.panes[i];
+        const horizontal = group.dir === "h";
+        const size = (el: HTMLElement) => (horizontal ? el.offsetHeight : el.offsetWidth);
+        const start = horizontal ? e.clientY : e.clientX;
+        const sa = size(a.el);
+        const sb = size(b.el);
+        const total = (weights.get(a) ?? 1) + (weights.get(b) ?? 1);
+        d.classList.add("dragging");
+        document.body.classList.add(horizontal ? "resizing-h" : "resizing-v");
+        const move = (ev: MouseEvent) => {
+            const delta = (horizontal ? ev.clientY : ev.clientX) - start;
+            const na = Math.max(60, Math.min(sa + sb - 60, sa + delta));
+            weights.set(a, (total * na) / (sa + sb));
+            weights.set(b, (total * (sa + sb - na)) / (sa + sb));
+            a.el.style.flex = `${weights.get(a)} 1 0`;
+            b.el.style.flex = `${weights.get(b)} 1 0`;
+            a.refit();
+            b.refit();
+        };
+        const up = () => {
+            d.classList.remove("dragging");
+            document.body.classList.remove("resizing-h", "resizing-v");
+            window.removeEventListener("mousemove", move);
+            window.removeEventListener("mouseup", up);
+            active?.term.focus();
+        };
+        window.addEventListener("mousemove", move);
+        window.addEventListener("mouseup", up);
+    };
+    return d;
+}
+
+function activate(group: TabGroup | undefined): void {
+    if (!group) return;
+    if (current && current !== group) current.el.classList.remove("active");
+    current = group;
+    group.panes.forEach((p) => (p.activity = p.bell = false));
+    group.el.classList.add("active");
+    active = group.focus ?? group.panes[0] ?? null;
+    group.panes.forEach((p) => p.refit());
+    active?.focus();
     render();
 }
 
-function closeTab(tab: Tab | undefined): void {
-    if (!tab) return;
-    const idx = tabs.indexOf(tab);
+function focusPane(pane: Tab | undefined): void {
+    const group = pane && groupOf(pane);
+    if (!group) return;
+    group.focus = pane;
+    activate(group);
+    // A native menu hands focus back to the old pane when it closes: take it again.
+    setTimeout(() => current === group && group.focus === pane && pane.term.focus(), 80);
+}
+
+function closePane(pane: Tab | undefined): void {
+    const group = pane && groupOf(pane);
+    if (!pane || !group) return;
+    const idx = group.panes.indexOf(pane);
+    if (pane.id) void API.Close(pane.id);
+    pane.dispose();
+    group.panes.splice(idx, 1);
+    if (group.panes.length === 0) return removeTab(group);
+    // Back to a single pane: the next split may choose a new orientation.
+    if (group.panes.length === 1) group.dir = "";
+    group.panes.forEach((p) => weights.set(p, 1));
+    if (group.focus === pane) group.focus = group.panes[Math.max(0, idx - 1)];
+    layout(group);
+    if (current === group) activate(group);
+    else render();
+}
+
+function closeTab(group: TabGroup | null | undefined): void {
+    if (!group) return;
+    for (const p of group.panes) {
+        if (p.id) void API.Close(p.id);
+        p.dispose();
+    }
+    group.panes = [];
+    removeTab(group);
+}
+
+function removeTab(group: TabGroup): void {
+    const idx = tabs.indexOf(group);
     if (idx < 0) return;
-    if (tab.id) void API.Close(tab.id);
-    tab.dispose();
+    group.el.remove();
     tabs.splice(idx, 1);
     if (tabs.length === 0) {
         void Window.Close();
         return;
     }
-    if (active === tab) {
-        active = null;
+    if (current === group) {
+        current = null;
         activate(tabs[Math.min(idx, tabs.length - 1)]);
     }
     render();
 }
 
 function cycle(delta: number): void {
-    if (!active || tabs.length < 2) return;
-    const i = (tabs.indexOf(active) + delta + tabs.length) % tabs.length;
+    if (!current || tabs.length < 2) return;
+    const i = (tabs.indexOf(current) + delta + tabs.length) % tabs.length;
     activate(tabs[i]);
+}
+
+function cyclePane(delta: number): void {
+    if (!current || !active || current.panes.length < 2) return;
+    const n = current.panes.length;
+    focusPane(current.panes[(current.panes.indexOf(active) + delta + n) % n]);
 }
 
 // ---------------------------------------------------------------- rendering
@@ -137,24 +281,27 @@ function iconButton(icon: string, title: string, onClick: () => void): HTMLButto
 function render(): void {
     // Tab bar
     tabsEl.replaceChildren(
-        ...tabs.map((t, i) => {
+        ...tabs.map((g, i) => {
+            const focus = g.focus ?? g.panes[0];
+            const busy = g !== current && g.panes.some((p) => p.activity || p.bell);
             const el = document.createElement("div");
-            el.className = "tab" + (t === active ? " active" : "") + (t.activity ? " activity" : "");
+            el.className = "tab" + (g === current ? " active" : "") + (busy ? " activity" : "");
             el.setAttribute("role", "tab");
-            el.innerHTML = `<span class="label"></span>${i < 9 ? `<span class="index">${isMac ? "⌘" : "Alt+"}${i + 1}</span>` : ""}<button class="icon-btn small close" title="Close tab">${closeIcon}</button>`;
-            el.querySelector(".label")!.textContent = label(info(t.id));
+            const count = g.panes.length > 1 ? `<span class="panes" title="${g.panes.length} panes">${g.dir === "h" ? "☰" : "◫"}${g.panes.length}</span>` : "";
+            el.innerHTML = `<span class="label"></span>${count}${i < 9 ? `<span class="index">${isMac ? "⌘" : "Alt+"}${i + 1}</span>` : ""}<button class="icon-btn small close" title="Close tab">${closeIcon}</button>`;
+            el.querySelector(".label")!.textContent = label(info(focus?.id ?? ""));
             el.onmousedown = (e) => {
-                if (e.button === 1) closeTab(t);
-                else if (!(e.target as Element).closest(".close")) activate(t);
+                if (e.button === 1) closeTab(g);
+                else if (!(e.target as Element).closest(".close")) activate(g);
             };
-            el.ondblclick = () => startRename(t.id);
-            el.querySelector<HTMLButtonElement>(".close")!.onclick = () => closeTab(t);
+            el.ondblclick = () => focus && startRename(focus.id);
+            el.querySelector<HTMLButtonElement>(".close")!.onclick = () => closeTab(g);
             return el;
         }),
     );
 
-    // Sidebar: this window, in tab order
-    listLocal.replaceChildren(...tabs.map((t) => sessionItem(t.id, t)));
+    // Sidebar: this window, in tab and pane order
+    listLocal.replaceChildren(...allPanes().map((p) => sessionItem(p.id, p)));
 
     // Sidebar: every other window
     const remote = sessions.filter((s) => s.window !== windowName);
@@ -201,10 +348,10 @@ function sessionItem(id: string, tab?: Tab): HTMLLIElement {
     const actions = document.createElement("span");
     actions.className = "actions";
     actions.appendChild(iconButton(pencilIcon, "Rename", () => startRename(id)));
-    if (tab) actions.appendChild(iconButton(closeIcon, "Close", () => closeTab(tab)));
+    if (tab) actions.appendChild(iconButton(closeIcon, "Close", () => closePane(tab)));
     li.appendChild(actions);
     li.ondblclick = () => startRename(id);
-    li.onclick = () => (tab ? activate(tab) : void API.Focus(id));
+    li.onclick = () => (tab ? focusPane(tab) : void API.Focus(id));
     return li;
 }
 
@@ -306,7 +453,7 @@ function applyLook(): void {
     root.style.setProperty("--glow", glow);
     root.style.setProperty("--glow-soft", `${glow}66`);
     const l = look();
-    tabs.forEach((t) => t.setLook(l));
+    allPanes().forEach((p) => p.setLook(l));
 }
 
 function updatePrefs(patch: Partial<typeof prefs>): void {
@@ -470,7 +617,12 @@ async function paste(): Promise<void> {
 const actions: Record<string, () => unknown> = {
     "new-tab": () => newTab(),
     "duplicate-tab": () => newTab(active ? info(active.id)?.cwd ?? "" : ""),
-    "close-tab": () => closeTab(active ?? undefined),
+    "close-tab": () => closeTab(current),
+    "close-pane": () => closePane(active ?? undefined),
+    "split-vertical": () => split("v"),
+    "split-horizontal": () => split("h"),
+    "next-pane": () => cyclePane(1),
+    "prev-pane": () => cyclePane(-1),
     "rename-tab": () => active && startRename(active.id),
     "copy": copy,
     "paste": paste,
@@ -511,13 +663,13 @@ async function boot(): Promise<void> {
 
     WailsEvents.On(Events.Data, (e) => {
         const {id, data} = e.data as DataEvent;
-        const tab = tabs.find((t) => t.id === id);
+        const tab = findPane(id);
         if (!tab) {
             if (creating > 0) early.set(id, [...(early.get(id) ?? []), decoder(data)]);
             return;
         }
         tab.write(decoder(data));
-        if (tab !== active && !tab.activity) {
+        if (!current?.panes.includes(tab) && !tab.activity) {
             tab.activity = true;
             render();
         }
@@ -525,9 +677,9 @@ async function boot(): Promise<void> {
 
     WailsEvents.On(Events.Exit, (e) => {
         const {id, code} = e.data as ExitEvent;
-        const tab = tabs.find((t) => t.id === id);
+        const tab = findPane(id);
         if (!tab) return;
-        if (code === 0) closeTab(tab);
+        if (code === 0) closePane(tab);
         else tab.markExited();
     });
 
@@ -538,7 +690,7 @@ async function boot(): Promise<void> {
 
     WailsEvents.On(Events.FocusSession, (e) => {
         const t = e.data as TargetEvent;
-        if (t.window === windowName) activate(tabs.find((x) => x.id === t.id));
+        if (t.window === windowName && t.id) focusPane(findPane(t.id));
     });
 
     WailsEvents.On(Events.MenuAction, (e) => {
@@ -560,7 +712,7 @@ async function boot(): Promise<void> {
         if (e.key === "Escape") closeFind();
     };
 
-    new ResizeObserver(() => active?.refit()).observe(terminalsEl);
+    new ResizeObserver(() => current?.panes.forEach((p) => p.refit())).observe(terminalsEl);
 
     sessions = ((await API.List()) ?? []) as SessionInfo[];
     await newTab();

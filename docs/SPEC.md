@@ -121,6 +121,14 @@ to the DOM renderer when WebGL is unavailable).
 - **New Window** opens a fresh window with one tab in `$HOME`.
 - **New Tab** opens a tab in `$HOME`; **Duplicate Tab** opens one in the current tab's cwd.
 - Closing the last tab closes the window. Closing a window kills its shells.
+- **Split panes.** A tab holds one or more panes, each with its own session (and its own
+  Term-N name in the sidebar). **Split Vertically** puts a new pane beside the focused one,
+  **Split Horizontally** below it; the new pane starts in the focused pane's cwd.
+  The first split fixes the tab's direction: every later split in that tab adds a pane in
+  the same direction, whichever command is used. Panes start equal and the dividers can be
+  dragged. Closing panes until one is left frees the direction again. Close Pane closes the
+  focused pane (and the tab with its last pane); Close Tab closes every pane of the tab.
+  Unfocused panes are slightly dimmed; the tab shows the pane count (◫ row, ☰ column).
 - On macOS, closing the last window keeps the app running (like Terminal.app);
   clicking the Dock icon opens a new window. On Windows/Linux the app exits.
 - Single instance: launching ivpterm again opens a new window in the running instance.
@@ -170,9 +178,12 @@ Shortcuts use **⌘** on macOS and **Ctrl+Shift** on Windows/Linux, because plai
 | *ivpterm* (macOS only) | About, Services, Hide, Quit… | system | — |
 | **Shell** | New Window | ⌘N | Ctrl+Shift+N |
 | | New Tab | ⌘T | Ctrl+Shift+T |
-| | Duplicate Tab | ⌘D | Ctrl+Shift+D |
+| | Duplicate Tab | ⇧⌘T | Ctrl+Shift+D |
+| | Split Vertically | ⌘D | Ctrl+Shift+E |
+| | Split Horizontally | ⇧⌘D | Ctrl+Shift+O |
 | | Rename Tab… | ⌘R | Ctrl+Shift+R |
-| | Close Tab | ⌘W | Ctrl+Shift+W |
+| | Close Pane | ⌘W | Ctrl+Shift+W |
+| | Close Tab | ⌥⌘W | Ctrl+Shift+Alt+W |
 | | Close Window | ⇧⌘W | Alt+F4 |
 | | Quit | (app menu) ⌘Q | Ctrl+Shift+Q |
 | **Edit** | Copy | ⌘C | Ctrl+Shift+C |
@@ -187,6 +198,7 @@ Shortcuts use **⌘** on macOS and **Ctrl+Shift** on Windows/Linux, because plai
 | | Toggle Full Screen | ⌃⌘F | F11 |
 | **Window** | Minimise, Zoom | system | system |
 | | Show Next / Previous Tab | ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab |
+| | Select Next / Previous Pane | ⌘] / ⌘[ | Ctrl+Shift+PgDn / Ctrl+Shift+PgUp |
 | | Select Tab 1…9 | ⌘1…⌘9 (⌘9 = last) | Alt+1…Alt+9 |
 | | Bring All to Front | system | — |
 | **Help** | ivpterm on GitHub, Report an Issue… | | + About |
@@ -271,7 +283,7 @@ installers and attaches them, plus SHA-256 checksums, to a GitHub Release.
 | 0.1.1 | Settings dialog (font, size, colour schemes), rename button, live cwd on macOS, traffic-light fix. |
 | 0.2 | More settings (Option-as-Meta, shell, cursor, close-on-exit), config file `~/.config/ivpterm/config.toml`. |
 | 0.3 | Themes (light, Solarized, user themes), drag-to-reorder tabs, drag a tab to another window. |
-| 0.4 | Split panes. Native cwd lookup on macOS (`proc_pidinfo`) and Windows. |
+| 0.4 | ~~Split panes~~ (shipped in 0.1.6). Native cwd lookup on Windows. |
 | 0.5 | Session restore on relaunch (layout + cwd), shell integration scripts (OSC 7/133, command status in sidebar). |
 | later | SSH profiles, command palette, quick-terminal hotkey window, auto-update. |
 

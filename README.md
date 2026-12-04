@@ -33,6 +33,8 @@ looks good doing it, and runs the same on macOS, Windows and Linux.
 - ✏️ **Rename any session** from the sidebar (default names: Term-1, Term-2, …). Below each name you always see the folder the shell is in right now.
 - 🪟 **Windows and tabs** — new window, new tab, duplicate tab (same cwd), rename, close,
   ⌘1…⌘9, next/previous tab.
+- ◫ **Split panes** — split a tab vertically (side by side) or horizontally (stacked).
+  The first split picks the direction and the next ones follow it; drag the dividers to resize.
 - 🍔 **A complete native menu bar** — Shell, Edit, View, Window, Help, with platform-correct
   shortcuts (⌘ on macOS, Ctrl+Shift on Windows/Linux, so `^C` stays yours).
 - ⚡ **xterm.js** with WebGL rendering, true colour, Unicode 11, clickable links,
@@ -57,8 +59,12 @@ Grab the latest build from the **[Releases page](https://github.com/ivpcode/ivp-
 |---|---|---|
 | New window | ⌘N | Ctrl+Shift+N |
 | New tab | ⌘T | Ctrl+Shift+T |
-| Duplicate tab | ⌘D | Ctrl+Shift+D |
-| Close tab | ⌘W | Ctrl+Shift+W |
+| Duplicate tab | ⇧⌘T | Ctrl+Shift+D |
+| Split vertically (side by side) | ⌘D | Ctrl+Shift+E |
+| Split horizontally (stacked) | ⇧⌘D | Ctrl+Shift+O |
+| Next / previous pane | ⌘] / ⌘[ | Ctrl+Shift+PgDn / Ctrl+Shift+PgUp |
+| Close pane | ⌘W | Ctrl+Shift+W |
+| Close tab (all its panes) | ⌥⌘W | Ctrl+Shift+Alt+W |
 | Rename tab | ⌘R | Ctrl+Shift+R |
 | Toggle sidebar | ⌘S | Ctrl+Shift+S |
 | Settings | ⌘, | Ctrl+, |
@@ -135,7 +141,7 @@ the Windows installer and the `.deb`, then publishes them with SHA-256 checksums
 
 ## Roadmap
 
-Settings panel and themes → split panes → session restore and shell integration → SSH profiles.
+Session restore and shell integration → SSH profiles.
 See [docs/SPEC.md § Roadmap](docs/SPEC.md#9-roadmap).
 
 ## Contributing

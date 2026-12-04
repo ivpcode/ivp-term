@@ -134,15 +134,29 @@ func (a *App) buildMenu() *application.Menu {
 		menu.AddRole(application.AppMenu)
 	}
 
+	// Splits follow iTerm on macOS (⌘D / ⌘⇧D) and Terminator elsewhere.
+	// Shift+[ is "{" on most layouts, so GTK never matches it: use PageUp/Down there.
+	dupKey, splitV, splitH, closeTabKey := "Ctrl+Shift+D", "Ctrl+Shift+E", "Ctrl+Shift+O", "Ctrl+Shift+Alt+W"
+	nextPane, prevPane := "Ctrl+Shift+Page Down", "Ctrl+Shift+Page Up"
+	if isMac {
+		dupKey, splitV, splitH, closeTabKey = "CmdOrCtrl+Shift+T", "CmdOrCtrl+D", "CmdOrCtrl+Shift+D", "CmdOrCtrl+Alt+W"
+		nextPane, prevPane = "CmdOrCtrl+]", "CmdOrCtrl+["
+	}
+
 	// Shell
 	shell := menu.AddSubmenu("Shell")
 	shell.Add("New Window").SetAccelerator(key("N")).OnClick(func(*application.Context) { a.NewWindow() })
 	shell.Add("New Tab").SetAccelerator(key("T")).OnClick(a.action("new-tab"))
-	shell.Add("Duplicate Tab").SetAccelerator(key("D")).OnClick(a.action("duplicate-tab"))
+	shell.Add("Duplicate Tab").SetAccelerator(dupKey).OnClick(a.action("duplicate-tab"))
+	shell.AddSeparator()
+	// The first split fixes the tab's orientation; later splits follow it.
+	shell.Add("Split Vertically").SetAccelerator(splitV).OnClick(a.action("split-vertical"))
+	shell.Add("Split Horizontally").SetAccelerator(splitH).OnClick(a.action("split-horizontal"))
 	shell.AddSeparator()
 	shell.Add("Rename Tab…").SetAccelerator(key("R")).OnClick(a.action("rename-tab"))
 	shell.AddSeparator()
-	shell.Add("Close Tab").SetAccelerator(key("W")).OnClick(a.action("close-tab"))
+	shell.Add("Close Pane").SetAccelerator(key("W")).OnClick(a.action("close-pane"))
+	shell.Add("Close Tab").SetAccelerator(closeTabKey).OnClick(a.action("close-tab"))
 	closeWin := shell.Add("Close Window").OnClick(func(*application.Context) {
 		if w := a.wails.Window.Current(); w != nil {
 			w.Close()
@@ -187,6 +201,9 @@ func (a *App) buildMenu() *application.Menu {
 	win.AddSeparator()
 	win.Add("Show Next Tab").SetAccelerator("Ctrl+Tab").OnClick(a.action("next-tab"))
 	win.Add("Show Previous Tab").SetAccelerator("Ctrl+Shift+Tab").OnClick(a.action("prev-tab"))
+	win.AddSeparator()
+	win.Add("Select Next Pane").SetAccelerator(nextPane).OnClick(a.action("next-pane"))
+	win.Add("Select Previous Pane").SetAccelerator(prevPane).OnClick(a.action("prev-pane"))
 	win.AddSeparator()
 	for i := 1; i <= 9; i++ {
 		accel := fmt.Sprintf("CmdOrCtrl+%d", i)

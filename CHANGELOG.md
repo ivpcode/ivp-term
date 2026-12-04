@@ -6,6 +6,21 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-04
+
+### Added
+- **Split panes**: Shell ▸ Split Vertically (⌘D, Ctrl+Shift+E) and Split Horizontally
+  (⇧⌘D, Ctrl+Shift+O). The first split sets the tab's direction and later splits follow it.
+  Resizable dividers, Close Pane (⌘W), Select Next/Previous Pane (⌘] / ⌘[).
+
+### Changed
+- Duplicate Tab moves to ⇧⌘T on macOS (⌘D now splits, as in iTerm); Close Tab is ⌥⌘W.
+
+### Fixed
+- Characters such as `>` drawn as `-` or `_` on macOS: the default font stack no longer
+  uses `ui-monospace`, which WebKit resolves for the DOM but not for the WebGL glyph canvas,
+  and the terminal re-measures its cell once web fonts have loaded.
+
 ## [0.1.5] - 2026-12-04
 
 ### Fixed
