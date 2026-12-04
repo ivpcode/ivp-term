@@ -6,6 +6,11 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-04
+
+### Changed
+- New app icon, "Phosphor Glass": a glowing green `>_` prompt on a dark CRT screen with scanlines.
+
 ## [0.1.2] - 2026-12-04
 
 ### Added
