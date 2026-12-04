@@ -27,8 +27,9 @@ looks good doing it, and runs the same on macOS, Windows and Linux.
   Click a session in another window to jump straight to it.
 - 🎨 **Settings** (⚙ or ⌘,): terminal font, size and colour, six modern colour schemes
   (light ones included) and a live preview.
-- 📺 **Retro monitor skins**: green, amber and white phosphor, slate grey, DOS blue, with
-  CRT glow and scanlines and the bundled VT323 font. 1987 called, it wants its terminal back.
+- 📺 **Phosphor text**: one-click green, amber, white, mint, orange or ice phosphor font
+  colours (or any colour), optional CRT glow and scanlines, a monochrome mode and the
+  bundled VT323 font. 1987 called, it wants its terminal back.
 - ✏️ **Rename any session** from the sidebar (default names: Term-1, Term-2, …). Below each name you always see the folder the shell is in right now.
 - 🪟 **Windows and tabs** — new window, new tab, duplicate tab (same cwd), rename, close,
   ⌘1…⌘9, next/previous tab.

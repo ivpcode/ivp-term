@@ -6,6 +6,15 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-04
+
+### Changed
+- Retro skins are now **phosphor font-colour presets** (Green P1, Amber P3, White P4,
+  Mint P31, Orange, Ice) plus a free colour picker. They colour the terminal text only;
+  the window keeps its colour scheme.
+- "Phosphor glow and scanlines" and "Monochrome" are separate switches that work with
+  any scheme and any font colour.
+
 ## [0.1.3] - 2026-12-04
 
 ### Changed

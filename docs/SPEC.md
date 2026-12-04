@@ -214,16 +214,19 @@ persisted (`localStorage`, synced across windows via the `storage` event).
 |---|---|---|
 | Font | System monospace, VT323 (bundled 80s terminal font), SF Mono, Menlo, Monaco, JetBrains Mono, Fira Code, Cascadia Code, Consolas, DejaVu Sans Mono, Courier New, Custom… (free text) | System monospace |
 | Font size | 8–32 px (slider; also ⌘= / ⌘- / ⌘0) | 13 |
-| Font colour | Scheme default, quick presets (green, amber, white, ice, pink, grey, ink) or any colour from the picker | Scheme default |
+| Font colour | Default (from the scheme), phosphor presets — Green (P1), Amber (P3), White (P4), Mint (P31), Orange, Ice — or any colour from the picker | Default |
+| Phosphor glow and scanlines | Glow in the font colour on the terminal text, plus scanlines and vignette | Off |
+| Monochrome | Every ANSI colour becomes a brightness level of the font colour | Off |
 | Colour scheme | Midnight, Solarized Dark, Solarized Light, Gruvbox Dark, Nord, Paper | Midnight |
-| Retro monitor skin | Green Phosphor, Amber Phosphor, White Phosphor, Slate Terminal (light text on dark grey), Ice Phosphor, DOS Blue | — |
-| CRT effect | Phosphor glow + scanlines + vignette on retro skins | On |
 
-**Retro skins** imitate 80s–90s character monitors. The phosphor skins are
-monochrome: the 16 ANSI colours become brightness levels of the one phosphor, as
-programs looked on a single-colour CRT. With the CRT effect on, the terminal canvas
-becomes transparent and gets a drop-shadow glow in the phosphor colour (or the custom
-font colour), with a scanline and vignette overlay.
+**Phosphor look.** The retro feel is a property of the terminal *text*, never of the
+window: the colour scheme keeps styling the sidebar, tabs and dialogs. A phosphor
+preset only sets the font colour (and cursor). *Phosphor glow* makes the terminal
+canvas transparent over the scheme background and adds a drop-shadow in the font
+colour, so the glow follows the glyphs, plus a scanline and vignette overlay.
+*Monochrome* maps the 16 ANSI colours to brightness levels of the font colour, as on
+a single-colour CRT. Users of the 0.1.2 whole-window retro skins are migrated to the
+default scheme with the matching font colour.
 
 A colour scheme sets both the 16 ANSI colours of the terminal and the window chrome
 (sidebar, tab bar, dialogs), so light schemes give a fully light window. A live

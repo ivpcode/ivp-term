@@ -8,7 +8,8 @@ export interface Prefs {
     customFont: string;
     scheme: string;
     fgColor: string; // "" = the scheme's own foreground
-    crt: boolean; // glow + scanlines on retro skins
+    crt: boolean; // phosphor glow + scanlines on the terminal text
+    mono: boolean; // tint every ANSI colour with the font colour
     sidebarVisible: boolean;
     sidebarWidth: number;
 }
@@ -21,17 +22,30 @@ export const defaults: Prefs = {
     customFont: "",
     scheme: DEFAULT_SCHEME,
     fgColor: "",
-    crt: true,
+    crt: false,
+    mono: false,
     sidebarVisible: true,
     sidebarWidth: 240,
 };
 
+// v0.1.2 had whole-window retro skins; they are now font-colour presets.
+const RETIRED_SKINS: Record<string, string> = {
+    "green-phosphor": "#33ff66", "amber-phosphor": "#ffb000", "white-phosphor": "#e6edf2",
+    "ice-phosphor": "#7fd8ff", "slate-terminal": "#d9d9d6", "dos-blue": "",
+};
+
 export function loadPrefs(): Prefs {
+    let p: Prefs;
     try {
-        return {...defaults, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}")};
+        p = {...defaults, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}")};
     } catch {
-        return {...defaults};
+        p = {...defaults};
     }
+    if (p.scheme in RETIRED_SKINS) {
+        p.fgColor = p.fgColor || RETIRED_SKINS[p.scheme];
+        p.scheme = defaults.scheme;
+    }
+    return p;
 }
 
 export function savePrefs(p: Prefs): void {

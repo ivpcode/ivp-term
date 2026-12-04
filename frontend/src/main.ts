@@ -5,7 +5,7 @@ import {Clipboard, Events as WailsEvents, System, Window} from "@wailsio/runtime
 import {TerminalService as API} from "../bindings/github.com/ivpcode/ivp-term";
 import {Tab} from "./tab";
 import {DEFAULT_FONT_SIZE, PREFS_KEY, defaults, loadPrefs, savePrefs} from "./prefs";
-import {FG_PRESETS, FONTS, RETRO, SCHEMES, applyUi, fontStack, getScheme, type Scheme} from "./theme";
+import {FONTS, PHOSPHORS, SCHEMES, applyUi, fontStack, getScheme, monochrome, type Scheme} from "./theme";
 import type {TabLook} from "./tab";
 import {Events, type DataEvent, type ExitEvent, type SessionInfo, type TargetEvent} from "./types";
 
@@ -281,11 +281,13 @@ function closeFind(): void {
 
 function look(): TabLook {
     const scheme = getScheme(prefs.scheme);
-    const theme = {...scheme.term};
-    if (prefs.fgColor) theme.foreground = prefs.fgColor;
-    // CRT glow: transparent canvas over the container's background, so the
-    // drop-shadow follows the text instead of outlining the whole rectangle.
-    if (scheme.glow && prefs.crt) theme.background = "rgba(0,0,0,0)";
+    let theme = {...scheme.term};
+    const fg = prefs.fgColor || String(scheme.term.foreground);
+    if (prefs.fgColor) theme.foreground = theme.cursor = prefs.fgColor;
+    if (prefs.mono) theme = {...theme, ...monochrome(String(scheme.term.background), fg)};
+    // Glow: transparent canvas over the container's background, so the
+    // drop-shadow follows the glyphs instead of outlining the whole rectangle.
+    if (prefs.crt) theme.background = "rgba(0,0,0,0)";
     return {
         fontSize: prefs.fontSize,
         fontFamily: fontStack(prefs.fontFamily, prefs.customFont),
@@ -295,18 +297,16 @@ function look(): TabLook {
 
 /** Applies the current prefs to the chrome and every terminal in this window. */
 function applyLook(): void {
-    applyUi(getScheme(prefs.scheme), prefs.crt);
-    applyGlow();
+    const scheme = getScheme(prefs.scheme);
+    applyUi(scheme);
+    // Phosphor glow is a property of the terminal text only, never the chrome.
+    const glow = (prefs.fgColor || String(scheme.term.foreground)).slice(0, 7);
+    const root = document.documentElement;
+    root.classList.toggle("crt", prefs.crt);
+    root.style.setProperty("--glow", glow);
+    root.style.setProperty("--glow-soft", `${glow}66`);
     const l = look();
     tabs.forEach((t) => t.setLook(l));
-}
-
-/** A custom font colour on a retro skin glows in that colour. */
-function applyGlow(): void {
-    if (!prefs.fgColor || !getScheme(prefs.scheme).glow) return;
-    const root = document.documentElement.style;
-    root.setProperty("--glow", prefs.fgColor);
-    root.setProperty("--glow-soft", `${prefs.fgColor}66`);
 }
 
 function updatePrefs(patch: Partial<typeof prefs>): void {
@@ -343,13 +343,14 @@ function setupSettings(): void {
     $("settings-reset").onclick = () => updatePrefs({
         fontSize: defaults.fontSize, fontFamily: defaults.fontFamily,
         customFont: defaults.customFont, scheme: defaults.scheme,
-        fgColor: defaults.fgColor, crt: defaults.crt,
+        fgColor: defaults.fgColor, crt: defaults.crt, mono: defaults.mono,
     });
     const fgInput = $<HTMLInputElement>("set-fg");
     fgInput.oninput = () => updatePrefs({fgColor: fgInput.value});
-    $("set-fg-default").onclick = () => updatePrefs({fgColor: ""});
     const crt = $<HTMLInputElement>("set-crt");
     crt.onchange = () => updatePrefs({crt: crt.checked});
+    const mono = $<HTMLInputElement>("set-mono");
+    mono.onchange = () => updatePrefs({mono: mono.checked});
     settingsEl.onmousedown = (e) => {
         if (e.target === settingsEl) closeSettings();
     };
@@ -379,7 +380,7 @@ function renderSettings(): void {
 
     const card = (sc: Scheme) => {
         const btn = document.createElement("button");
-        btn.className = sc.glow ? "scheme retro" : "scheme";
+        btn.className = "scheme";
         btn.setAttribute("role", "radio");
         btn.setAttribute("aria-checked", String(sc.id === scheme.id));
         btn.style.background = sc.term.background!;
@@ -395,31 +396,43 @@ function renderSettings(): void {
         return btn;
     };
     schemesEl.replaceChildren(...SCHEMES.map(card));
-    $("set-retro").replaceChildren(...RETRO.map(card));
     $<HTMLInputElement>("set-crt").checked = prefs.crt;
+    $<HTMLInputElement>("set-mono").checked = prefs.mono;
 
-    // Font colour: scheme default, quick presets, or any colour.
-    $("set-fg-default").setAttribute("aria-pressed", String(!prefs.fgColor));
-    $("set-fg-presets").replaceChildren(...FG_PRESETS.map((c) => {
+    // Font colour: the scheme's own, a phosphor preset, or any colour.
+    const presets = [{name: "Default", hint: "From the scheme", color: ""}, ...PHOSPHORS];
+    $("set-fg-presets").replaceChildren(...presets.map((p) => {
         const b = document.createElement("button");
-        b.className = "fg-swatch";
-        b.style.background = c;
-        b.title = c;
-        b.setAttribute("aria-label", `Font colour ${c}`);
-        b.setAttribute("aria-pressed", String(prefs.fgColor.toLowerCase() === c));
-        b.onclick = () => updatePrefs({fgColor: c});
+        b.className = p.color ? "fg-preset" : "fg-preset default";
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-checked", String(prefs.fgColor.toLowerCase() === p.color));
+        const c = p.color || String(scheme.term.foreground);
+        b.innerHTML = `<span class="dot"></span><span class="txt"><span class="name"></span><span class="hint"></span></span>`;
+        const dot = b.querySelector<HTMLElement>(".dot")!;
+        dot.style.background = c;
+        dot.style.boxShadow = p.color ? `0 0 6px ${c}, 0 0 12px ${c}88` : "none";
+        const name = b.querySelector<HTMLElement>(".name")!;
+        name.textContent = p.name;
+        if (p.color) {
+            name.style.color = c;
+            name.style.textShadow = `0 0 4px ${c}aa`;
+        }
+        b.querySelector(".hint")!.textContent = p.hint;
+        b.onclick = () => updatePrefs({fgColor: p.color});
         return b;
     }));
     const fgInput = $<HTMLInputElement>("set-fg");
-    if (document.activeElement !== fgInput) fgInput.value = prefs.fgColor || String(scheme.term.foreground).slice(0, 7);
+    if (document.activeElement !== fgInput) fgInput.value = (prefs.fgColor || String(scheme.term.foreground)).slice(0, 7);
 
     const t = scheme.term as Record<string, string>;
     previewEl.style.background = t.background;
-    previewEl.style.color = prefs.fgColor || t.foreground;
-    previewEl.style.textShadow = scheme.glow && prefs.crt ? `0 0 2px ${scheme.glow}, 0 0 6px ${scheme.glow}66` : "";
+    const lk = look().theme as Record<string, string>;
+    const fgc = prefs.fgColor || t.foreground;
+    previewEl.style.color = fgc;
+    previewEl.style.textShadow = prefs.crt ? `0 0 2px ${fgc}, 0 0 6px ${fgc}66` : "";
     previewEl.style.fontFamily = fontStack(prefs.fontFamily, prefs.customFont);
     previewEl.style.fontSize = `${prefs.fontSize}px`;
-    previewEl.querySelectorAll<HTMLElement>("[data-c]").forEach((el) => (el.style.color = t[el.dataset.c!]));
+    previewEl.querySelectorAll<HTMLElement>("[data-c]").forEach((el) => (el.style.color = lk[el.dataset.c!]));
 }
 
 function openSettings(): void {
@@ -479,8 +492,7 @@ for (let i = 1; i <= 9; i++) actions[`select-tab-${i}`] = () => activate(i === 9
 
 async function boot(): Promise<void> {
     if (isMac) appEl.classList.add("is-mac");
-    applyUi(getScheme(prefs.scheme), prefs.crt);
-    applyGlow();
+    applyLook();
     applySidebar();
     setupResizer();
     setupSettings();

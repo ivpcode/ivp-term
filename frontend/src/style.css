@@ -201,18 +201,23 @@ button { font: inherit; color: inherit; }
 html.light .btn.primary { color: #ffffff; }
 html.light .modal-backdrop { background: rgba(0,0,0,.25); }
 
-/* ---------- Font colour + retro ---------- */
+/* ---------- Font colour ---------- */
 .field .row.wrap { flex-wrap: wrap; gap: 8px; }
-.chip { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; font-size: 12px; }
-.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.fg-presets { display: flex; gap: 6px; }
-.fg-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); cursor: pointer; padding: 0; }
-.fg-swatch[aria-pressed="true"] { border-color: var(--fg); box-shadow: 0 0 0 2px var(--accent); }
-.fg-custom { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-dim); cursor: pointer; }
+.fg-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.fg-preset {
+    display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px;
+    border-radius: 8px; border: 1px solid var(--border); background: #07090c; cursor: pointer; text-align: left;
+}
+.fg-preset .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.fg-preset .txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; }
+.fg-preset .name { font-family: "VT323", monospace; font-size: 18px; }
+.fg-preset .hint { font-size: 10px; color: #8a91a0; }
+.fg-preset.default { background: var(--bg); color: var(--fg); }
+.fg-preset[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fg-custom { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-dim); cursor: pointer; }
 .fg-custom input { width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: transparent; cursor: pointer; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-dim); cursor: pointer; }
 .check input { accent-color: var(--accent); }
-.scheme.retro .name { font-family: "VT323", monospace; font-size: 17px; letter-spacing: .02em; }
 
 /* CRT: phosphor glow on the text and a scanline + vignette overlay. */
 html.crt .term .xterm-screen { filter: drop-shadow(0 0 2px var(--glow)) drop-shadow(0 0 6px var(--glow-soft)); }
@@ -222,4 +227,3 @@ html.crt .term::before {
         repeating-linear-gradient(to bottom, rgba(0,0,0,.22) 0 1px, transparent 1px 3px),
         radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.45) 100%);
 }
-html.crt .scheme.retro { box-shadow: inset 0 0 18px rgba(0,0,0,.6); }
