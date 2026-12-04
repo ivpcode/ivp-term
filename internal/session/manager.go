@@ -1,0 +1,305 @@
+// Package session manages pseudo-terminal sessions: spawning shells, piping
+// their I/O, resizing, and keeping a registry the UI can render in the sidebar.
+package session
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/aymanbagabas/go-pty"
+)
+
+// Info is the serialisable view of a session, sent to the frontend.
+type Info struct {
+	ID        string    `json:"id"`
+	Window    string    `json:"window"`
+	Title     string    `json:"title"`
+	Name      string    `json:"name"` // user-assigned name; overrides Title when set
+	Cwd       string    `json:"cwd"`
+	Shell     string    `json:"shell"`
+	PID       int       `json:"pid"`
+	Running   bool      `json:"running"`
+	ExitCode  int       `json:"exitCode"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// Options configures a new session.
+type Options struct {
+	Window string
+	Cwd    string
+	Cols   int
+	Rows   int
+}
+
+// Callbacks lets the owner observe session output and lifecycle without the
+// session package depending on the GUI framework.
+type Callbacks struct {
+	OnData    func(id string, data []byte)
+	OnExit    func(id string, code int)
+	OnChanged func()
+}
+
+type session struct {
+	mu   sync.Mutex
+	info Info
+	pty  pty.Pty
+	cmd  *pty.Cmd
+}
+
+// Manager owns every live session across all windows.
+type Manager struct {
+	mu       sync.RWMutex
+	sessions map[string]*session
+	nextID   int
+	version  string
+	cb       Callbacks
+}
+
+// NewManager creates an empty session manager.
+func NewManager(version string, cb Callbacks) *Manager {
+	return &Manager{sessions: map[string]*session{}, version: version, cb: cb}
+}
+
+// ErrNotFound is returned when a session id is unknown.
+var ErrNotFound = errors.New("session not found")
+
+// Create spawns a new shell attached to a fresh PTY.
+func (m *Manager) Create(opts Options) (Info, error) {
+	if opts.Cols <= 0 {
+		opts.Cols = 80
+	}
+	if opts.Rows <= 0 {
+		opts.Rows = 24
+	}
+	if opts.Cwd == "" {
+		opts.Cwd = HomeDir()
+	}
+
+	p, err := pty.New()
+	if err != nil {
+		return Info{}, fmt.Errorf("open pty: %w", err)
+	}
+	if err := p.Resize(opts.Cols, opts.Rows); err != nil {
+		_ = p.Close()
+		return Info{}, fmt.Errorf("resize pty: %w", err)
+	}
+
+	shell, args := DefaultShell()
+	cmd := p.Command(shell, args...)
+	cmd.Dir = opts.Cwd
+	cmd.Env = baseEnv(m.version)
+	if err := cmd.Start(); err != nil {
+		_ = p.Close()
+		return Info{}, fmt.Errorf("start %s: %w", shell, err)
+	}
+
+	m.mu.Lock()
+	m.nextID++
+	id := fmt.Sprintf("s%d", m.nextID)
+	s := &session{
+		pty: p,
+		cmd: cmd,
+		info: Info{
+			ID:        id,
+			Window:    opts.Window,
+			Title:     shellName(shell),
+			Cwd:       opts.Cwd,
+			Shell:     shell,
+			PID:       cmd.Process.Pid,
+			Running:   true,
+			CreatedAt: time.Now(),
+		},
+	}
+	m.sessions[id] = s
+	m.mu.Unlock()
+
+	go m.pump(s)
+	m.changed()
+	return s.snapshot(), nil
+}
+
+// pump copies PTY output to the frontend until the shell exits.
+func (m *Manager) pump(s *session) {
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := s.pty.Read(buf)
+		if n > 0 && m.cb.OnData != nil {
+			chunk := make([]byte, n)
+			copy(chunk, buf[:n])
+			m.cb.OnData(s.info.ID, chunk)
+		}
+		if err != nil {
+			// io.EOF on macOS/Windows, EIO on Linux: either way the shell is gone.
+			break
+		}
+	}
+
+	code := 0
+	if err := s.cmd.Wait(); err != nil && s.cmd.ProcessState == nil {
+		code = -1
+	}
+	if s.cmd.ProcessState != nil {
+		code = s.cmd.ProcessState.ExitCode()
+	}
+
+	s.mu.Lock()
+	s.info.Running = false
+	s.info.ExitCode = code
+	s.mu.Unlock()
+	_ = s.pty.Close()
+
+	if m.cb.OnExit != nil {
+		m.cb.OnExit(s.info.ID, code)
+	}
+	m.changed()
+}
+
+// Write sends user input to the session.
+func (m *Manager) Write(id string, data []byte) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	_, err = s.pty.Write(data)
+	return err
+}
+
+// Resize changes the terminal size of the session.
+func (m *Manager) Resize(id string, cols, rows int) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	if cols <= 0 || rows <= 0 {
+		return nil
+	}
+	return s.pty.Resize(cols, rows)
+}
+
+// Close terminates the session and forgets it.
+func (m *Manager) Close(id string) error {
+	m.mu.Lock()
+	s, ok := m.sessions[id]
+	delete(m.sessions, id)
+	m.mu.Unlock()
+	if !ok {
+		return ErrNotFound
+	}
+	if s.cmd.Process != nil {
+		_ = s.cmd.Process.Kill()
+	}
+	_ = s.pty.Close()
+	m.changed()
+	return nil
+}
+
+// CloseWindow terminates every session owned by a window.
+func (m *Manager) CloseWindow(window string) {
+	for _, info := range m.List() {
+		if info.Window == window {
+			_ = m.Close(info.ID)
+		}
+	}
+}
+
+// Move reassigns a session to another window (used by tab drag-out, roadmap).
+func (m *Manager) Move(id, window string) error {
+	return m.update(id, func(i *Info) { i.Window = window })
+}
+
+// SetTitle records the title reported by the shell (OSC 0/2).
+func (m *Manager) SetTitle(id, title string) error {
+	return m.update(id, func(i *Info) { i.Title = title })
+}
+
+// SetCwd records the working directory reported by the shell (OSC 7).
+func (m *Manager) SetCwd(id, cwd string) error {
+	return m.update(id, func(i *Info) { i.Cwd = cwd })
+}
+
+// Rename sets a user-defined name for the session ("" clears it).
+func (m *Manager) Rename(id, name string) error {
+	return m.update(id, func(i *Info) { i.Name = name })
+}
+
+// Get returns a single session.
+func (m *Manager) Get(id string) (Info, error) {
+	s, err := m.get(id)
+	if err != nil {
+		return Info{}, err
+	}
+	return s.snapshot(), nil
+}
+
+// List returns every session ordered by creation time.
+func (m *Manager) List() []Info {
+	m.mu.RLock()
+	out := make([]Info, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		out = append(out, s.snapshot())
+	}
+	m.mu.RUnlock()
+
+	for i := range out {
+		if out[i].Running {
+			if cwd := processCwd(out[i].PID); cwd != "" {
+				out[i].Cwd = cwd
+			}
+		}
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].CreatedAt.Before(out[b].CreatedAt) })
+	return out
+}
+
+// Shutdown kills every session; called when the app quits.
+func (m *Manager) Shutdown() {
+	for _, info := range m.List() {
+		_ = m.Close(info.ID)
+	}
+}
+
+func (m *Manager) get(id string) (*session, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return s, nil
+}
+
+func (m *Manager) update(id string, f func(*Info)) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	f(&s.info)
+	s.mu.Unlock()
+	m.changed()
+	return nil
+}
+
+func (m *Manager) changed() {
+	if m.cb.OnChanged != nil {
+		m.cb.OnChanged()
+	}
+}
+
+func (s *session) snapshot() Info {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.info
+}
+
+func shellName(path string) string {
+	for i := len(path) - 1; i >= 0; i-- {
+		if path[i] == '/' || path[i] == '\\' {
+			return path[i+1:]
+		}
+	}
+	return path
+}
