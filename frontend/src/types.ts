@@ -4,6 +4,7 @@ export interface SessionInfo {
     window: string;
     title: string;
     name: string;
+    defaultName: string;
     cwd: string;
     shell: string;
     pid: number;

@@ -44,7 +44,8 @@ export class Tab {
             cursorBlink: true,
             cursorStyle: "bar",
             allowProposedApi: true,
-            allowTransparency: false,
+            // Retro skins draw on a transparent canvas so the glow hugs the glyphs.
+            allowTransparency: true,
             scrollback: 10_000,
             // Keep Option free for typing @ # [ ] { } on non-US layouts.
             macOptionIsMeta: false,

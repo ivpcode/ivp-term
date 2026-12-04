@@ -19,6 +19,8 @@ export interface Scheme {
     id: string;
     name: string;
     dark: boolean;
+    /** Retro CRT skins: phosphor colour used for the glow effect. */
+    glow?: string;
     term: ITheme;
     ui: UiColors;
 }
@@ -50,6 +52,53 @@ function scheme(id: string, name: string, dark: boolean, ansi: string[], bg: str
         },
     };
 }
+
+// ---- retro monochrome monitors -------------------------------------------
+
+function hex(c: string): [number, number, number] {
+    const n = parseInt(c.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mix(a: string, b: string, t: number): string {
+    const [ar, ag, ab] = hex(a);
+    const [br, bg, bb] = hex(b);
+    const m = (x: number, y: number) => Math.round(x + (y - x) * t).toString(16).padStart(2, "0");
+    return `#${m(ar, br)}${m(ag, bg)}${m(ab, bb)}`;
+}
+
+/**
+ * A single-colour CRT: every ANSI colour becomes a brightness level of the
+ * phosphor, the way programs looked on a monochrome monitor.
+ */
+function phosphor(id: string, name: string, bg: string, fg: string, bright: string, chrome: string): Scheme {
+    const lv = (t: number) => mix(bg, fg, t);
+    const ansi = [
+        lv(0.22), lv(0.72), lv(0.86), lv(0.92), lv(0.6), lv(0.68), lv(0.8), fg,
+        lv(0.48), mix(fg, bright, 0.5), bright, bright, lv(0.78), mix(fg, bright, 0.4), bright, bright,
+    ];
+    const s = scheme(id, name, true, ansi, bg, fg, fg, {
+        sidebar: chrome, tabbar: mix(chrome, bg, 0.5), fgDim: lv(0.62), fgFaint: lv(0.4),
+        active: `${fg}26`, panel: mix(chrome, fg, 0.06),
+    });
+    s.ui.fg = mix(bg, fg, 0.9);
+    s.term.selectionBackground = `${fg}55`;
+    s.glow = fg;
+    return s;
+}
+
+export const RETRO: Scheme[] = [
+    phosphor("green-phosphor", "Green Phosphor", "#050b06", "#33ff66", "#b8ffc8", "#08130a"),
+    phosphor("amber-phosphor", "Amber Phosphor", "#0d0800", "#ffb000", "#ffe0a0", "#160e02"),
+    phosphor("white-phosphor", "White Phosphor", "#0a0b0d", "#e6edf2", "#ffffff", "#121418"),
+    phosphor("slate-terminal", "Slate Terminal", "#2a2c2f", "#d9d9d6", "#ffffff", "#232528"),
+    phosphor("ice-phosphor", "Ice Phosphor", "#03080d", "#7fd8ff", "#d4f2ff", "#07111a"),
+    scheme("dos-blue", "DOS Blue", true,
+        ["#000000", "#aa0000", "#00aa00", "#aa5500", "#0000aa", "#aa00aa", "#00aaaa", "#aaaaaa",
+            "#555555", "#ff5555", "#55ff55", "#ffff55", "#5555ff", "#ff55ff", "#55ffff", "#ffffff"],
+        "#0000aa", "#c8c8c8", "#ffff55",
+        {sidebar: "#000080", tabbar: "#00008c", fgDim: "#aaaaee", fgFaint: "#7777cc", panel: "#000a8c", active: "rgba(255,255,85,0.16)"}),
+];
 
 export const SCHEMES: Scheme[] = [
     scheme("midnight", "Midnight", true,
@@ -86,12 +135,17 @@ export const SCHEMES: Scheme[] = [
 
 export const DEFAULT_SCHEME = "midnight";
 
+export const ALL_SCHEMES: Scheme[] = [...SCHEMES, ...RETRO];
+
 export function getScheme(id: string): Scheme {
-    return SCHEMES.find((s) => s.id === id) ?? SCHEMES[0];
+    return ALL_SCHEMES.find((s) => s.id === id) ?? SCHEMES[0];
 }
 
+/** Quick picks for the font colour, besides the free colour picker. */
+export const FG_PRESETS = ["#33ff66", "#ffb000", "#e6edf2", "#7fd8ff", "#ff6bb5", "#d7dae0", "#24292f"];
+
 /** Applies a scheme's chrome colours to the document. */
-export function applyUi(s: Scheme): void {
+export function applyUi(s: Scheme, crt = true): void {
     const root = document.documentElement.style;
     const u = s.ui;
     root.setProperty("--bg", u.bg);
@@ -106,6 +160,9 @@ export function applyUi(s: Scheme): void {
     root.setProperty("--accent", u.accent);
     root.setProperty("--panel", u.panel);
     document.documentElement.classList.toggle("light", !s.dark);
+    document.documentElement.classList.toggle("crt", crt && !!s.glow);
+    root.setProperty("--glow", s.glow ?? "transparent");
+    root.setProperty("--glow-soft", s.glow ? `${s.glow}66` : "transparent");
     // Native controls (select, scrollbars) follow the scheme too.
     document.documentElement.style.colorScheme = s.dark ? "dark" : "light";
 }
@@ -113,6 +170,7 @@ export function applyUi(s: Scheme): void {
 /** Terminal fonts offered in Settings. "custom" lets the user type any installed font. */
 export const FONTS: {id: string; label: string; css: string}[] = [
     {id: "system", label: "System monospace", css: "ui-monospace"},
+    {id: "vt323", label: "VT323 (80s terminal, bundled)", css: '"VT323"'},
     {id: "sf-mono", label: "SF Mono", css: '"SF Mono"'},
     {id: "menlo", label: "Menlo", css: "Menlo"},
     {id: "monaco", label: "Monaco", css: "Monaco"},

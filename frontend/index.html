@@ -76,8 +76,24 @@
                     </div>
                 </section>
                 <section class="field">
+                    <span class="label">Font colour</span>
+                    <div class="row wrap">
+                        <button id="set-fg-default" class="chip" aria-pressed="true">Scheme default</button>
+                        <div id="set-fg-presets" class="fg-presets"></div>
+                        <label class="fg-custom" title="Pick any colour">
+                            <input id="set-fg" type="color" aria-label="Custom font colour"/>
+                            <span>Custom</span>
+                        </label>
+                    </div>
+                </section>
+                <section class="field">
                     <span class="label">Colour scheme</span>
                     <div id="set-schemes" class="schemes" role="radiogroup" aria-label="Colour scheme"></div>
+                </section>
+                <section class="field">
+                    <span class="label">Retro monitors · 80s–90s</span>
+                    <div id="set-retro" class="schemes" role="radiogroup" aria-label="Retro monitor skin"></div>
+                    <label class="check"><input id="set-crt" type="checkbox"/> CRT effect: phosphor glow and scanlines</label>
                 </section>
                 <section class="field">
                     <span class="label">Preview</span>

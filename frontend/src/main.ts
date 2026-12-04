@@ -1,10 +1,11 @@
 import "@xterm/xterm/css/xterm.css";
+import "@fontsource/vt323";
 import "./style.css";
 import {Clipboard, Events as WailsEvents, System, Window} from "@wailsio/runtime";
 import {TerminalService as API} from "../bindings/github.com/ivpcode/ivp-term";
 import {Tab} from "./tab";
 import {DEFAULT_FONT_SIZE, PREFS_KEY, defaults, loadPrefs, savePrefs} from "./prefs";
-import {FONTS, SCHEMES, applyUi, fontStack, getScheme} from "./theme";
+import {FG_PRESETS, FONTS, RETRO, SCHEMES, applyUi, fontStack, getScheme, type Scheme} from "./theme";
 import type {TabLook} from "./tab";
 import {Events, type DataEvent, type ExitEvent, type SessionInfo, type TargetEvent} from "./types";
 
@@ -111,13 +112,10 @@ const shortPath = (p: string) => (home && p.startsWith(home) ? "~" + p.slice(hom
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? "";
 const shellName = (s: SessionInfo) => baseName(s.shell).replace(/\.exe$/i, "");
 
-/** Display name: user name › shell-reported title › current folder › shell. */
+/** Display name: the user's name for the session, else its Term-N default. */
 function label(s?: SessionInfo): string {
     if (!s) return "starting…";
-    if (s.name) return s.name;
-    if (s.title && s.title !== shellName(s) && s.title !== baseName(s.shell)) return s.title;
-    if (s.cwd) return s.cwd === home ? "~" : baseName(s.cwd) || s.cwd;
-    return shellName(s) || "shell";
+    return s.name || s.defaultName || shellName(s) || "Term";
 }
 
 const closeIcon = `<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
@@ -282,18 +280,33 @@ function closeFind(): void {
 // ---------------------------------------------------------------- menu actions
 
 function look(): TabLook {
+    const scheme = getScheme(prefs.scheme);
+    const theme = {...scheme.term};
+    if (prefs.fgColor) theme.foreground = prefs.fgColor;
+    // CRT glow: transparent canvas over the container's background, so the
+    // drop-shadow follows the text instead of outlining the whole rectangle.
+    if (scheme.glow && prefs.crt) theme.background = "rgba(0,0,0,0)";
     return {
         fontSize: prefs.fontSize,
         fontFamily: fontStack(prefs.fontFamily, prefs.customFont),
-        theme: getScheme(prefs.scheme).term,
+        theme,
     };
 }
 
 /** Applies the current prefs to the chrome and every terminal in this window. */
 function applyLook(): void {
-    applyUi(getScheme(prefs.scheme));
+    applyUi(getScheme(prefs.scheme), prefs.crt);
+    applyGlow();
     const l = look();
     tabs.forEach((t) => t.setLook(l));
+}
+
+/** A custom font colour on a retro skin glows in that colour. */
+function applyGlow(): void {
+    if (!prefs.fgColor || !getScheme(prefs.scheme).glow) return;
+    const root = document.documentElement.style;
+    root.setProperty("--glow", prefs.fgColor);
+    root.setProperty("--glow-soft", `${prefs.fgColor}66`);
 }
 
 function updatePrefs(patch: Partial<typeof prefs>): void {
@@ -330,7 +343,13 @@ function setupSettings(): void {
     $("settings-reset").onclick = () => updatePrefs({
         fontSize: defaults.fontSize, fontFamily: defaults.fontFamily,
         customFont: defaults.customFont, scheme: defaults.scheme,
+        fgColor: defaults.fgColor, crt: defaults.crt,
     });
+    const fgInput = $<HTMLInputElement>("set-fg");
+    fgInput.oninput = () => updatePrefs({fgColor: fgInput.value});
+    $("set-fg-default").onclick = () => updatePrefs({fgColor: ""});
+    const crt = $<HTMLInputElement>("set-crt");
+    crt.onchange = () => updatePrefs({crt: crt.checked});
     settingsEl.onmousedown = (e) => {
         if (e.target === settingsEl) closeSettings();
     };
@@ -358,9 +377,9 @@ function renderSettings(): void {
     sizeInput.value = String(prefs.fontSize);
     $("set-size-value").textContent = `${prefs.fontSize} px`;
 
-    schemesEl.replaceChildren(...SCHEMES.map((sc) => {
+    const card = (sc: Scheme) => {
         const btn = document.createElement("button");
-        btn.className = "scheme";
+        btn.className = sc.glow ? "scheme retro" : "scheme";
         btn.setAttribute("role", "radio");
         btn.setAttribute("aria-checked", String(sc.id === scheme.id));
         btn.style.background = sc.term.background!;
@@ -371,14 +390,33 @@ function renderSettings(): void {
         btn.querySelector(".name")!.textContent = sc.name;
         btn.onclick = () => {
             updatePrefs({scheme: sc.id});
-            schemesEl.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+            settingsEl.querySelector<HTMLButtonElement>('.scheme[aria-checked="true"]')?.focus();
         };
         return btn;
+    };
+    schemesEl.replaceChildren(...SCHEMES.map(card));
+    $("set-retro").replaceChildren(...RETRO.map(card));
+    $<HTMLInputElement>("set-crt").checked = prefs.crt;
+
+    // Font colour: scheme default, quick presets, or any colour.
+    $("set-fg-default").setAttribute("aria-pressed", String(!prefs.fgColor));
+    $("set-fg-presets").replaceChildren(...FG_PRESETS.map((c) => {
+        const b = document.createElement("button");
+        b.className = "fg-swatch";
+        b.style.background = c;
+        b.title = c;
+        b.setAttribute("aria-label", `Font colour ${c}`);
+        b.setAttribute("aria-pressed", String(prefs.fgColor.toLowerCase() === c));
+        b.onclick = () => updatePrefs({fgColor: c});
+        return b;
     }));
+    const fgInput = $<HTMLInputElement>("set-fg");
+    if (document.activeElement !== fgInput) fgInput.value = prefs.fgColor || String(scheme.term.foreground).slice(0, 7);
 
     const t = scheme.term as Record<string, string>;
     previewEl.style.background = t.background;
-    previewEl.style.color = t.foreground;
+    previewEl.style.color = prefs.fgColor || t.foreground;
+    previewEl.style.textShadow = scheme.glow && prefs.crt ? `0 0 2px ${scheme.glow}, 0 0 6px ${scheme.glow}66` : "";
     previewEl.style.fontFamily = fontStack(prefs.fontFamily, prefs.customFont);
     previewEl.style.fontSize = `${prefs.fontSize}px`;
     previewEl.querySelectorAll<HTMLElement>("[data-c]").forEach((el) => (el.style.color = t[el.dataset.c!]));
@@ -441,7 +479,8 @@ for (let i = 1; i <= 9; i++) actions[`select-tab-${i}`] = () => activate(i === 9
 
 async function boot(): Promise<void> {
     if (isMac) appEl.classList.add("is-mac");
-    applyUi(getScheme(prefs.scheme));
+    applyUi(getScheme(prefs.scheme), prefs.crt);
+    applyGlow();
     applySidebar();
     setupResizer();
     setupSettings();

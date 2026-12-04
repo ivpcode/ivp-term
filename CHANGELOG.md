@@ -6,6 +6,15 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-04
+
+### Added
+- Sessions are named **Term-1 … Term-N** by default (lowest free number).
+- Font colour setting: scheme default, quick presets or any colour.
+- Retro monitor skins: Green, Amber, White and Ice Phosphor, Slate Terminal, DOS Blue,
+  with an optional CRT effect (phosphor glow, scanlines, vignette).
+- Bundled VT323 font for the full 80s look.
+
 ## [0.1.1] - 2026-12-04
 
 ### Added

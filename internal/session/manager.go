@@ -17,7 +17,8 @@ type Info struct {
 	ID        string    `json:"id"`
 	Window    string    `json:"window"`
 	Title     string    `json:"title"`
-	Name      string    `json:"name"` // user-assigned name; overrides Title when set
+	Name      string    `json:"name"`        // user-assigned name; overrides DefaultName when set
+	Default   string    `json:"defaultName"` // "Term-N": lowest number not in use when created
 	Cwd       string    `json:"cwd"`
 	Shell     string    `json:"shell"`
 	PID       int       `json:"pid"`
@@ -127,6 +128,7 @@ func (m *Manager) Create(opts Options) (Info, error) {
 	m.mu.Lock()
 	m.nextID++
 	id := fmt.Sprintf("s%d", m.nextID)
+	defaultName := m.freeDefaultNameLocked()
 	s := &session{
 		pty: p,
 		cmd: cmd,
@@ -134,6 +136,7 @@ func (m *Manager) Create(opts Options) (Info, error) {
 			ID:        id,
 			Window:    opts.Window,
 			Title:     shellName(shell),
+			Default:   defaultName,
 			Cwd:       opts.Cwd,
 			Shell:     shell,
 			PID:       cmd.Process.Pid,
@@ -147,6 +150,22 @@ func (m *Manager) Create(opts Options) (Info, error) {
 	go m.pump(s)
 	m.changed()
 	return s.snapshot(), nil
+}
+
+// freeDefaultNameLocked returns "Term-N" with the lowest N not used by a live
+// session, so closing Term-2 and opening a new tab gives Term-2 again.
+// m.mu must be held.
+func (m *Manager) freeDefaultNameLocked() string {
+	used := map[string]bool{}
+	for _, s := range m.sessions {
+		used[s.info.Default] = true
+	}
+	for n := 1; ; n++ {
+		name := fmt.Sprintf("Term-%d", n)
+		if !used[name] {
+			return name
+		}
+	}
 }
 
 // pump copies PTY output to the frontend until the shell exits.

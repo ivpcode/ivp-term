@@ -148,8 +148,10 @@ The left sidebar is the heart of ivpterm.
   - working directory (`~`-shortened, truncated from the left so the leaf stays visible).
 - **Actions**: click = select; ✎ (on hover) or double-click = rename inline
   (Enter saves, Esc cancels, empty restores the automatic name); × = close.
-- **Display name**: user-given name › title set by the shell (OSC 0/2) › name of the
-  current folder › shell name.
+- **Display name**: the user-given name, else the default **`Term-N`**: the lowest
+  number not used by a live session (close Term-2, open a tab: it is Term-2 again).
+  Renaming to an empty name restores the default. The current folder is always shown
+  underneath.
 - Footer: total session count and app version.
 
 Working directory source: the backend polls each shell's cwd every second
@@ -210,14 +212,23 @@ persisted (`localStorage`, synced across windows via the `storage` event).
 
 | Setting | Values | Default |
 |---|---|---|
-| Font | System monospace, SF Mono, Menlo, Monaco, JetBrains Mono, Fira Code, Cascadia Code, Consolas, DejaVu Sans Mono, Courier New, Custom… (free text) | System monospace |
+| Font | System monospace, VT323 (bundled 80s terminal font), SF Mono, Menlo, Monaco, JetBrains Mono, Fira Code, Cascadia Code, Consolas, DejaVu Sans Mono, Courier New, Custom… (free text) | System monospace |
 | Font size | 8–32 px (slider; also ⌘= / ⌘- / ⌘0) | 13 |
+| Font colour | Scheme default, quick presets (green, amber, white, ice, pink, grey, ink) or any colour from the picker | Scheme default |
 | Colour scheme | Midnight, Solarized Dark, Solarized Light, Gruvbox Dark, Nord, Paper | Midnight |
+| Retro monitor skin | Green Phosphor, Amber Phosphor, White Phosphor, Slate Terminal (light text on dark grey), Ice Phosphor, DOS Blue | — |
+| CRT effect | Phosphor glow + scanlines + vignette on retro skins | On |
+
+**Retro skins** imitate 80s–90s character monitors. The phosphor skins are
+monochrome: the 16 ANSI colours become brightness levels of the one phosphor, as
+programs looked on a single-colour CRT. With the CRT effect on, the terminal canvas
+becomes transparent and gets a drop-shadow glow in the phosphor colour (or the custom
+font colour), with a scanline and vignette overlay.
 
 A colour scheme sets both the 16 ANSI colours of the terminal and the window chrome
 (sidebar, tab bar, dialogs), so light schemes give a fully light window. A live
 preview shows the selected font, size and colours. *Reset to defaults* restores the
-three settings above. Esc, *Done* or a click outside closes the dialog.
+settings above. Esc, *Done* or a click outside closes the dialog.
 
 ## 7. Visual design
 

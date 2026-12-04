@@ -7,6 +7,8 @@ export interface Prefs {
     fontFamily: string; // id from FONTS, or "custom"
     customFont: string;
     scheme: string;
+    fgColor: string; // "" = the scheme's own foreground
+    crt: boolean; // glow + scanlines on retro skins
     sidebarVisible: boolean;
     sidebarWidth: number;
 }
@@ -18,6 +20,8 @@ export const defaults: Prefs = {
     fontFamily: "system",
     customFont: "",
     scheme: DEFAULT_SCHEME,
+    fgColor: "",
+    crt: true,
     sidebarVisible: true,
     sidebarWidth: 240,
 };
