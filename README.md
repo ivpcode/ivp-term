@@ -121,6 +121,8 @@ Push a semver tag and GitHub Actions does the rest:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
+Alternatively, push a branch named `release/vX.Y.Z`: the workflow creates the tag for you.
+
 The [release workflow](.github/workflows/release.yml) builds the universal `.dmg`,
 the Windows installer and the `.deb`, then publishes them with SHA-256 checksums.
 
