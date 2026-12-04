@@ -368,7 +368,7 @@ async function boot(): Promise<void> {
 
     new ResizeObserver(() => active?.refit()).observe(terminalsEl);
 
-    sessions = await API.List();
+    sessions = ((await API.List()) ?? []) as SessionInfo[];
     await newTab();
 }
 
