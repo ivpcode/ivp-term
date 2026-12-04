@@ -41,6 +41,9 @@
                 <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
             </button>
             <div class="tabbar-fill"></div>
+            <button id="settings-open" class="icon-btn no-drag" title="Settings" aria-label="Settings">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
         </header>
         <div id="terminals" class="terminals"></div>
         <div id="findbar" class="findbar" hidden>
@@ -50,6 +53,43 @@
             <button id="find-close" class="icon-btn" title="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
     </main>
+
+    <div id="settings" class="modal-backdrop" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+            <header class="modal-head">
+                <h2 id="settings-title">Settings</h2>
+                <button id="settings-close" class="icon-btn" aria-label="Close settings"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+            </header>
+            <div class="modal-body">
+                <section class="field">
+                    <label for="set-font">Font</label>
+                    <div class="row">
+                        <select id="set-font"></select>
+                        <input id="set-font-custom" type="text" placeholder="Font name, e.g. Hack" spellcheck="false" autocomplete="off" hidden/>
+                    </div>
+                </section>
+                <section class="field">
+                    <label for="set-size">Font size</label>
+                    <div class="row">
+                        <input id="set-size" type="range" min="8" max="32" step="1"/>
+                        <output id="set-size-value" for="set-size"></output>
+                    </div>
+                </section>
+                <section class="field">
+                    <span class="label">Colour scheme</span>
+                    <div id="set-schemes" class="schemes" role="radiogroup" aria-label="Colour scheme"></div>
+                </section>
+                <section class="field">
+                    <span class="label">Preview</span>
+                    <pre id="set-preview" class="preview"></pre>
+                </section>
+            </div>
+            <footer class="modal-foot">
+                <button id="settings-reset" class="btn ghost">Reset to defaults</button>
+                <button id="settings-done" class="btn primary">Done</button>
+            </footer>
+        </div>
+    </div>
 </div>
 <script type="module" src="/src/main.ts"></script>
 </body>

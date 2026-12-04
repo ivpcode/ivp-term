@@ -4,8 +4,14 @@ import {SearchAddon} from "@xterm/addon-search";
 import {WebLinksAddon} from "@xterm/addon-web-links";
 import {Unicode11Addon} from "@xterm/addon-unicode11";
 import {WebglAddon} from "@xterm/addon-webgl";
+import type {ITheme} from "@xterm/xterm";
 import {Browser} from "@wailsio/runtime";
-import {midnight} from "./theme";
+
+export interface TabLook {
+    fontSize: number;
+    fontFamily: string;
+    theme: ITheme;
+}
 
 export interface TabCallbacks {
     onInput(data: string): void;
@@ -26,14 +32,14 @@ export class Tab {
     activity = false;
     bell = false;
 
-    constructor(container: HTMLElement, fontSize: number, isMac: boolean, cb: TabCallbacks) {
+    constructor(container: HTMLElement, look: TabLook, isMac: boolean, cb: TabCallbacks) {
         this.el = document.createElement("div");
         this.el.className = "term";
         container.appendChild(this.el);
 
         this.term = new Terminal({
-            fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
-            fontSize,
+            fontFamily: look.fontFamily,
+            fontSize: look.fontSize,
             lineHeight: 1.15,
             cursorBlink: true,
             cursorStyle: "bar",
@@ -43,7 +49,7 @@ export class Tab {
             // Keep Option free for typing @ # [ ] { } on non-US layouts.
             macOptionIsMeta: false,
             macOptionClickForcesSelection: true,
-            theme: midnight,
+            theme: look.theme,
         });
         this.term.loadAddon(this.fit);
         this.term.loadAddon(this.search);
@@ -101,8 +107,10 @@ export class Tab {
         } catch { /* not attached yet */ }
     }
 
-    setFontSize(size: number): void {
-        this.term.options.fontSize = size;
+    setLook(look: TabLook): void {
+        this.term.options.fontSize = look.fontSize;
+        this.term.options.fontFamily = look.fontFamily;
+        this.term.options.theme = look.theme;
         this.refit();
     }
 

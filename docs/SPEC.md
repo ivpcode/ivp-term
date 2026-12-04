@@ -1,6 +1,6 @@
 # ivpterm — Specification
 
-> Status: **draft v0.1** · Last update: 2026-12-04
+> Status: **draft v0.1.1** · Last update: 2026-12-04
 
 ivpterm is a cross-platform terminal emulator built because the default macOS
 Terminal got boring. It pairs a Go backend that owns real pseudo-terminals with
@@ -146,11 +146,17 @@ The left sidebar is the heart of ivpterm.
   - status dot: green = running, grey = exited, blue = new output in background, amber = bell;
   - title (user name › shell title);
   - working directory (`~`-shortened, truncated from the left so the leaf stays visible).
-- **Actions**: click = select, double-click = rename inline (Enter/Esc), × = close.
+- **Actions**: click = select; ✎ (on hover) or double-click = rename inline
+  (Enter saves, Esc cancels, empty restores the automatic name); × = close.
+- **Display name**: user-given name › title set by the shell (OSC 0/2) › name of the
+  current folder › shell name.
 - Footer: total session count and app version.
 
-Working directory source: OSC 7 from the shell (all platforms) and `/proc/<pid>/cwd`
-polling on Linux. macOS/Windows native lookup is on the roadmap.
+Working directory source: the backend polls each shell's cwd every second
+(`/proc/<pid>/cwd` on Linux, `proc_pidinfo(PROC_PIDVNODEPATHINFO)` on macOS) and
+pushes `sessions:changed` when it moves, so the sidebar follows every `cd` with no
+shell configuration. OSC 7 is honoured on every platform (the only source on Windows
+for now).
 
 ## 5. Menu bar
 
@@ -173,7 +179,8 @@ Shortcuts use **⌘** on macOS and **Ctrl+Shift** on Windows/Linux, because plai
 | | Clear Buffer | ⌘K | Ctrl+Shift+K |
 | | Find… | ⌘F | Ctrl+Shift+F |
 | | Find Next | ⌘G | Ctrl+Shift+G |
-| **View** | Toggle Sidebar | ⌘S | Ctrl+Shift+S |
+| **View** | Settings… | ⌘, | Ctrl+, |
+| | Toggle Sidebar | ⌘S | Ctrl+Shift+S |
 | | Bigger / Smaller / Actual Size | ⌘= / ⌘- / ⌘0 | Ctrl+= / Ctrl+- / Ctrl+0 |
 | | Toggle Full Screen | ⌃⌘F | F11 |
 | **Window** | Minimise, Zoom | system | system |
@@ -195,6 +202,23 @@ Menu items that act on a tab are sent to the **focused window** as `menu:action`
   text inputs (rename, find).
 - Find bar: incremental search with match highlighting, Enter / Shift+Enter, Esc to close.
 
+## 6b. Settings
+
+Opened from the ⚙ button at the right end of the tab bar or *View › Settings…*.
+A modal dialog; every change applies live to all tabs and all windows and is
+persisted (`localStorage`, synced across windows via the `storage` event).
+
+| Setting | Values | Default |
+|---|---|---|
+| Font | System monospace, SF Mono, Menlo, Monaco, JetBrains Mono, Fira Code, Cascadia Code, Consolas, DejaVu Sans Mono, Courier New, Custom… (free text) | System monospace |
+| Font size | 8–32 px (slider; also ⌘= / ⌘- / ⌘0) | 13 |
+| Colour scheme | Midnight, Solarized Dark, Solarized Light, Gruvbox Dark, Nord, Paper | Midnight |
+
+A colour scheme sets both the 16 ANSI colours of the terminal and the window chrome
+(sidebar, tab bar, dialogs), so light schemes give a fully light window. A live
+preview shows the selected font, size and colours. *Reset to defaults* restores the
+three settings above. Esc, *Done* or a click outside closes the dialog.
+
 ## 7. Visual design
 
 Dark, quiet, content-first. Default palette *Midnight*:
@@ -208,8 +232,9 @@ Dark, quiet, content-first. Default palette *Midnight*:
 | `--accent` | `#7aa2ff` | selection, active, activity |
 | `--ok` / `--warn` / `--err` | `#7ee2a8` / `#ffcb6b` / `#ff6b7a` | status |
 
-macOS uses a hidden-inset title bar: the traffic lights sit in the sidebar header
-(or in the tab bar when the sidebar is collapsed) and the tab bar is draggable.
+macOS uses a hidden-inset title bar. The traffic lights float in the top-left corner,
+so a 78 px gutter is reserved there: in the sidebar header when the sidebar is open,
+in the tab bar when it is collapsed. Both bars are 40 px tall and draggable.
 
 ## 8. Packaging & releases
 
@@ -229,7 +254,8 @@ installers and attaches them, plus SHA-256 checksums, to a GitHub Release.
 | Milestone | Scope |
 |---|---|
 | **0.1** (this) | PTY sessions, tabs, windows, sidebar, full menus, find, zoom, installers. |
-| 0.2 | Settings panel (font, theme, Option-as-Meta, shell, close-on-exit), config file `~/.config/ivpterm/config.toml`. |
+| 0.1.1 | Settings dialog (font, size, colour schemes), rename button, live cwd on macOS, traffic-light fix. |
+| 0.2 | More settings (Option-as-Meta, shell, cursor, close-on-exit), config file `~/.config/ivpterm/config.toml`. |
 | 0.3 | Themes (light, Solarized, user themes), drag-to-reorder tabs, drag a tab to another window. |
 | 0.4 | Split panes. Native cwd lookup on macOS (`proc_pidinfo`) and Windows. |
 | 0.5 | Session restore on relaunch (layout + cwd), shell integration scripts (OSC 7/133, command status in sidebar). |

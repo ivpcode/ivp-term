@@ -170,6 +170,8 @@ func (a *App) buildMenu() *application.Menu {
 
 	// View
 	view := menu.AddSubmenu("View")
+	view.Add("Settings…").SetAccelerator("CmdOrCtrl+,").OnClick(a.action("settings"))
+	view.AddSeparator()
 	view.Add("Toggle Sidebar").SetAccelerator(key("S")).OnClick(a.action("toggle-sidebar"))
 	view.AddSeparator()
 	view.Add("Bigger").SetAccelerator("CmdOrCtrl+=").OnClick(a.action("font-bigger"))

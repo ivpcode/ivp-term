@@ -58,9 +58,37 @@ type Manager struct {
 	cb       Callbacks
 }
 
-// NewManager creates an empty session manager.
+// NewManager creates an empty session manager and starts watching the
+// working directory of every running shell.
 func NewManager(version string, cb Callbacks) *Manager {
-	return &Manager{sessions: map[string]*session{}, version: version, cb: cb}
+	m := &Manager{sessions: map[string]*session{}, version: version, cb: cb}
+	go m.watchCwd(time.Second)
+	return m
+}
+
+// watchCwd polls each shell's working directory and notifies the UI when one
+// changes, so the sidebar follows every `cd` without shell integration.
+func (m *Manager) watchCwd(every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for range ticker.C {
+		changed := false
+		m.mu.RLock()
+		for _, s := range m.sessions {
+			s.mu.Lock()
+			if s.info.Running {
+				if cwd := processCwd(s.info.PID); cwd != "" && cwd != s.info.Cwd {
+					s.info.Cwd = cwd
+					changed = true
+				}
+			}
+			s.mu.Unlock()
+		}
+		m.mu.RUnlock()
+		if changed {
+			m.changed()
+		}
+	}
 }
 
 // ErrNotFound is returned when a session id is unknown.
@@ -242,14 +270,6 @@ func (m *Manager) List() []Info {
 		out = append(out, s.snapshot())
 	}
 	m.mu.RUnlock()
-
-	for i := range out {
-		if out[i].Running {
-			if cwd := processCwd(out[i].PID); cwd != "" {
-				out[i].Cwd = cwd
-			}
-		}
-	}
 	sort.Slice(out, func(a, b int) bool { return out[a].CreatedAt.Before(out[b].CreatedAt) })
 	return out
 }

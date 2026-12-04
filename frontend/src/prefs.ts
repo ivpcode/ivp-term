@@ -1,27 +1,35 @@
-const KEY = "ivpterm.prefs.v1";
+import {DEFAULT_SCHEME} from "./theme";
+
+export const PREFS_KEY = "ivpterm.prefs.v1";
 
 export interface Prefs {
     fontSize: number;
+    fontFamily: string; // id from FONTS, or "custom"
+    customFont: string;
+    scheme: string;
     sidebarVisible: boolean;
     sidebarWidth: number;
 }
 
 export const DEFAULT_FONT_SIZE = 13;
 
-const defaults: Prefs = {
+export const defaults: Prefs = {
     fontSize: DEFAULT_FONT_SIZE,
+    fontFamily: "system",
+    customFont: "",
+    scheme: DEFAULT_SCHEME,
     sidebarVisible: true,
     sidebarWidth: 240,
 };
 
 export function loadPrefs(): Prefs {
     try {
-        return {...defaults, ...JSON.parse(localStorage.getItem(KEY) ?? "{}")};
+        return {...defaults, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}")};
     } catch {
         return {...defaults};
     }
 }
 
 export function savePrefs(p: Prefs): void {
-    localStorage.setItem(KEY, JSON.stringify(p));
+    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
 }

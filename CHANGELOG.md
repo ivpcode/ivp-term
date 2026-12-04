@@ -6,6 +6,20 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04
+
+### Added
+- Settings dialog (⚙ in the tab bar, ⌘,): terminal font, font size and six colour
+  schemes (Midnight, Solarized Dark/Light, Gruvbox Dark, Nord, Paper) with live preview.
+- Rename button on every session in the sidebar.
+- Live working directory on macOS: the sidebar follows every `cd`.
+
+### Fixed
+- macOS: the brand and the sidebar toggle no longer overlap the window's traffic lights.
+- Sessions without a shell title are named after their current folder.
+
+## [0.1.0] - 2026-12-04
+
 ### Added
 - Initial project: Go + Wails v3 backend with real PTYs (Unix PTY / ConPTY).
 - xterm.js frontend with WebGL, Unicode 11, web links, search and font zoom.

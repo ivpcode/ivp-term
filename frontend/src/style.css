@@ -9,12 +9,14 @@
     --fg-dim: #7d8492;
     --fg-faint: #4b515d;
     --accent: #7aa2ff;
+    --panel: #1b1f29;
     --ok: #7ee2a8;
     --warn: #ffcb6b;
     --err: #ff6b7a;
     --sidebar-w: 240px;
     --tabbar-h: 38px;
-    --traffic-light-pad: 0px;
+    /* Room reserved for the macOS traffic lights (hidden-inset title bar). */
+    --traffic-lights: 0px;
     --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Ubuntu, sans-serif;
     --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
@@ -41,17 +43,21 @@ button { font: inherit; color: inherit; }
 }
 .app.sidebar-hidden .sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
 .app.sidebar-hidden .resizer { display: none; }
-.app.is-mac.sidebar-hidden .tabbar { padding-left: 78px; }
+
+/* macOS: the window has no title bar, the three traffic lights float at the
+   top-left corner. Everything in that corner moves right to leave them room. */
+.app.is-mac { --tabbar-h: 40px; --traffic-lights: 78px; }
+.app.is-mac .sidebar-head { padding-left: var(--traffic-lights); }
+.app.is-mac.sidebar-hidden .tabbar { padding-left: var(--traffic-lights); }
 
 .sidebar-head {
     height: var(--tabbar-h);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 8px 0 calc(12px + var(--traffic-light-pad));
+    padding: 0 8px 0 12px;
     border-bottom: 1px solid var(--border);
 }
-.app.is-mac .sidebar-head { --traffic-light-pad: 66px; }
 .brand { font-weight: 600; letter-spacing: .02em; color: var(--fg); }
 .brand-accent { color: var(--accent); }
 
@@ -78,8 +84,8 @@ button { font: inherit; color: inherit; }
 .session.bell .dot { background: var(--warn); }
 .session .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session .meta { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--mono); color: var(--fg-dim); direction: rtl; text-align: left; }
-.session .close { grid-row: 1 / span 2; grid-column: 3; align-self: center; opacity: 0; }
-.session:hover .close { opacity: 1; }
+.session .actions { grid-row: 1 / span 2; grid-column: 3; align-self: center; display: flex; gap: 1px; opacity: 0; }
+.session:hover .actions, .session:focus-within .actions { opacity: 1; }
 .session .rename-input { width: 100%; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; outline: none; user-select: text; }
 
 .sidebar-foot { display: flex; justify-content: space-between; padding: 8px 12px; border-top: 1px solid var(--border); color: var(--fg-faint); font-size: 11px; }
@@ -149,8 +155,48 @@ button { font: inherit; color: inherit; }
     position: absolute; top: calc(var(--tabbar-h) + 8px); right: 16px;
     display: flex; align-items: center; gap: 2px;
     padding: 4px; border-radius: 8px;
-    background: #1b1f29; border: 1px solid var(--border);
+    background: var(--panel); border: 1px solid var(--border);
     box-shadow: 0 8px 24px rgba(0,0,0,.35);
     z-index: 10;
 }
 .findbar input { width: 220px; height: 24px; padding: 0 8px; border: 0; border-radius: 5px; outline: none; background: var(--bg); color: var(--fg); font: 12px var(--mono); user-select: text; }
+
+/* ---------- Settings modal ---------- */
+.modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0,0,0,.45); }
+.modal {
+    width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 64px);
+    display: flex; flex-direction: column;
+    background: var(--panel); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 24px 64px rgba(0,0,0,.45);
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px 20px; }
+.modal-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.modal-body { padding: 4px 20px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.modal-foot { display: flex; justify-content: space-between; padding: 14px 20px 18px; border-top: 1px solid var(--border); }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field > label, .field > .label { font-size: 12px; font-weight: 600; color: var(--fg-dim); }
+.field .row { display: flex; align-items: center; gap: 10px; }
+.field select, .field input[type="text"] {
+    flex: 1; height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--fg); font: inherit; outline: none; user-select: text;
+}
+.field select:focus, .field input[type="text"]:focus { border-color: var(--accent); }
+.field input[type="range"] { flex: 1; accent-color: var(--accent); }
+.field output { min-width: 44px; text-align: right; font: 12px var(--mono); color: var(--fg-dim); }
+.schemes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.scheme {
+    display: flex; flex-direction: column; gap: 8px; padding: 10px;
+    border-radius: 9px; border: 1px solid var(--border); text-align: left; cursor: pointer;
+}
+.scheme[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scheme .name { font-size: 12px; font-weight: 500; }
+.scheme .swatches { display: flex; gap: 3px; }
+.scheme .swatches span { width: 12px; height: 12px; border-radius: 3px; }
+.preview { margin: 0; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border); white-space: pre; overflow: hidden; line-height: 1.35; }
+.btn { height: 32px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; }
+.btn:hover { background: var(--bg-hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #0b0d13; font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+html.light .btn.primary { color: #ffffff; }
+html.light .modal-backdrop { background: rgba(0,0,0,.25); }

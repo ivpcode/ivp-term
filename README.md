@@ -25,6 +25,9 @@ looks good doing it, and runs the same on macOS, Windows and Linux.
 - 🗂 **Session sidebar** — collapsible and resizable. It lists every shell in every window
   with its live title, working directory and status (running, background output, bell, exited).
   Click a session in another window to jump straight to it.
+- 🎨 **Settings** (⚙ or ⌘,): pick the terminal font, its size and one of six colour schemes,
+  light ones included, with a live preview.
+- ✏️ **Rename any session** from the sidebar. Below each name you always see the folder the shell is in right now.
 - 🪟 **Windows and tabs** — new window, new tab, duplicate tab (same cwd), rename, close,
   ⌘1…⌘9, next/previous tab.
 - 🍔 **A complete native menu bar** — Shell, Edit, View, Window, Help, with platform-correct
@@ -55,6 +58,7 @@ Grab the latest build from the **[Releases page](https://github.com/ivpcode/ivp-
 | Close tab | ⌘W | Ctrl+Shift+W |
 | Rename tab | ⌘R | Ctrl+Shift+R |
 | Toggle sidebar | ⌘S | Ctrl+Shift+S |
+| Settings | ⌘, | Ctrl+, |
 | Copy / Paste | ⌘C / ⌘V | Ctrl+Shift+C / Ctrl+Shift+V |
 | Find | ⌘F | Ctrl+Shift+F |
 | Clear buffer | ⌘K | Ctrl+Shift+K |

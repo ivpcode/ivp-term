@@ -3,7 +3,9 @@ import "./style.css";
 import {Clipboard, Events as WailsEvents, System, Window} from "@wailsio/runtime";
 import {TerminalService as API} from "../bindings/github.com/ivpcode/ivp-term";
 import {Tab} from "./tab";
-import {DEFAULT_FONT_SIZE, loadPrefs, savePrefs} from "./prefs";
+import {DEFAULT_FONT_SIZE, PREFS_KEY, defaults, loadPrefs, savePrefs} from "./prefs";
+import {FONTS, SCHEMES, applyUi, fontStack, getScheme} from "./theme";
+import type {TabLook} from "./tab";
 import {Events, type DataEvent, type ExitEvent, type SessionInfo, type TargetEvent} from "./types";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -17,8 +19,10 @@ const groupRemote = $("group-remote");
 const findbar = $("findbar");
 const findInput = $<HTMLInputElement>("find-input");
 
-const isMac = System.IsMac();
-const prefs = loadPrefs();
+// The Wails runtime fills in its environment asynchronously, so System.IsMac()
+// can still be false while this module initialises: trust the user agent too.
+const isMac = /Macintosh|Mac OS X/.test(navigator.userAgent) || System.IsMac();
+let prefs = loadPrefs();
 const decoder = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 let windowName = "";
@@ -35,7 +39,7 @@ const early = new Map<string, Uint8Array[]>();
 // ---------------------------------------------------------------- tabs
 
 async function newTab(cwd = ""): Promise<void> {
-    const tab: Tab = new Tab(terminalsEl, prefs.fontSize, isMac, {
+    const tab: Tab = new Tab(terminalsEl, look(), isMac, {
         onInput: (d) => {
             if (tab.exited) return closeTab(tab);
             if (tab.id) void API.Write(tab.id, d);
@@ -103,10 +107,34 @@ function cycle(delta: number): void {
 // ---------------------------------------------------------------- rendering
 
 const info = (id: string) => sessions.find((s) => s.id === id);
-const label = (s?: SessionInfo) => (s ? s.name || s.title || "shell" : "starting…");
 const shortPath = (p: string) => (home && p.startsWith(home) ? "~" + p.slice(home.length) : p);
+const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? "";
+const shellName = (s: SessionInfo) => baseName(s.shell).replace(/\.exe$/i, "");
+
+/** Display name: user name › shell-reported title › current folder › shell. */
+function label(s?: SessionInfo): string {
+    if (!s) return "starting…";
+    if (s.name) return s.name;
+    if (s.title && s.title !== shellName(s) && s.title !== baseName(s.shell)) return s.title;
+    if (s.cwd) return s.cwd === home ? "~" : baseName(s.cwd) || s.cwd;
+    return shellName(s) || "shell";
+}
 
 const closeIcon = `<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
+const pencilIcon = `<svg viewBox="0 0 16 16"><path d="M10.5 3.5l2 2L6 12H4v-2z"/></svg>`;
+
+function iconButton(icon: string, title: string, onClick: () => void): HTMLButtonElement {
+    const btn = document.createElement("button");
+    btn.className = "icon-btn small";
+    btn.title = title;
+    btn.setAttribute("aria-label", title);
+    btn.innerHTML = icon;
+    btn.onclick = (e) => {
+        e.stopPropagation();
+        onClick();
+    };
+    return btn;
+}
 
 function render(): void {
     // Tab bar
@@ -152,7 +180,9 @@ function sessionItem(id: string, tab?: Tab): HTMLLIElement {
 
     li.innerHTML = `<span class="dot"></span><span class="title"></span><span class="meta"></span>`;
     const title = li.querySelector<HTMLElement>(".title")!;
-    li.querySelector(".meta")!.textContent = s ? `‎${shortPath(s.cwd)}` : "";
+    const meta = li.querySelector<HTMLElement>(".meta")!;
+    meta.textContent = s?.cwd ? `\u200e${shortPath(s.cwd)}` : "";
+    meta.title = s?.cwd ?? "";
 
     if (renaming === id) {
         const input = document.createElement("input");
@@ -170,21 +200,13 @@ function sessionItem(id: string, tab?: Tab): HTMLLIElement {
         title.textContent = label(s);
     }
 
-    if (tab) {
-        const btn = document.createElement("button");
-        btn.className = "icon-btn small close";
-        btn.title = "Close";
-        btn.innerHTML = closeIcon;
-        btn.onclick = (e) => {
-            e.stopPropagation();
-            closeTab(tab);
-        };
-        li.appendChild(btn);
-        li.onclick = () => activate(tab);
-        li.ondblclick = () => startRename(id);
-    } else {
-        li.onclick = () => void API.Focus(id);
-    }
+    const actions = document.createElement("span");
+    actions.className = "actions";
+    actions.appendChild(iconButton(pencilIcon, "Rename", () => startRename(id)));
+    if (tab) actions.appendChild(iconButton(closeIcon, "Close", () => closeTab(tab)));
+    li.appendChild(actions);
+    li.ondblclick = () => startRename(id);
+    li.onclick = () => (tab ? activate(tab) : void API.Focus(id));
     return li;
 }
 
@@ -259,11 +281,120 @@ function closeFind(): void {
 
 // ---------------------------------------------------------------- menu actions
 
-function setFontSize(size: number): void {
-    prefs.fontSize = Math.max(8, Math.min(32, size));
-    savePrefs(prefs);
-    tabs.forEach((t) => t.setFontSize(prefs.fontSize));
+function look(): TabLook {
+    return {
+        fontSize: prefs.fontSize,
+        fontFamily: fontStack(prefs.fontFamily, prefs.customFont),
+        theme: getScheme(prefs.scheme).term,
+    };
 }
+
+/** Applies the current prefs to the chrome and every terminal in this window. */
+function applyLook(): void {
+    applyUi(getScheme(prefs.scheme));
+    const l = look();
+    tabs.forEach((t) => t.setLook(l));
+}
+
+function updatePrefs(patch: Partial<typeof prefs>): void {
+    prefs = {...prefs, ...patch};
+    savePrefs(prefs);
+    applyLook();
+    renderSettings();
+}
+
+function setFontSize(size: number): void {
+    updatePrefs({fontSize: Math.max(8, Math.min(32, size))});
+}
+
+// ---------------------------------------------------------------- settings
+
+const settingsEl = $("settings");
+const fontSelect = $<HTMLSelectElement>("set-font");
+const fontCustom = $<HTMLInputElement>("set-font-custom");
+const sizeInput = $<HTMLInputElement>("set-size");
+const schemesEl = $("set-schemes");
+const previewEl = $("set-preview");
+
+function setupSettings(): void {
+    fontSelect.replaceChildren(
+        ...FONTS.map((f) => new Option(f.label, f.id)),
+        new Option("Custom…", "custom"),
+    );
+    fontSelect.onchange = () => updatePrefs({fontFamily: fontSelect.value});
+    fontCustom.oninput = () => updatePrefs({customFont: fontCustom.value});
+    sizeInput.oninput = () => setFontSize(Number(sizeInput.value));
+    $("settings-open").onclick = openSettings;
+    $("settings-close").onclick = closeSettings;
+    $("settings-done").onclick = closeSettings;
+    $("settings-reset").onclick = () => updatePrefs({
+        fontSize: defaults.fontSize, fontFamily: defaults.fontFamily,
+        customFont: defaults.customFont, scheme: defaults.scheme,
+    });
+    settingsEl.onmousedown = (e) => {
+        if (e.target === settingsEl) closeSettings();
+    };
+    // Listen on the document: re-rendering the scheme list can drop focus
+    // out of the dialog, and Escape must still close it.
+    document.addEventListener("keydown", (e) => {
+        if (!settingsEl.hidden && e.key === "Escape") {
+            e.preventDefault();
+            closeSettings();
+        }
+    }, true);
+    previewEl.innerHTML = [
+        `<span data-c="green">you@mac</span> <span data-c="blue">~/dev/ivp-term</span> <span data-c="magenta">main</span> ❯ ls`,
+        `<span data-c="blue">build</span>  <span data-c="blue">frontend</span>  <span data-c="green">ivpterm</span>  README.md`,
+        `<span data-c="red">error</span> <span data-c="yellow">warning</span> <span data-c="cyan">info</span> <span data-c="brightBlack">debug</span>`,
+    ].join("\n");
+}
+
+function renderSettings(): void {
+    if (settingsEl.hidden) return;
+    const scheme = getScheme(prefs.scheme);
+    fontSelect.value = prefs.fontFamily;
+    fontCustom.hidden = prefs.fontFamily !== "custom";
+    if (document.activeElement !== fontCustom) fontCustom.value = prefs.customFont;
+    sizeInput.value = String(prefs.fontSize);
+    $("set-size-value").textContent = `${prefs.fontSize} px`;
+
+    schemesEl.replaceChildren(...SCHEMES.map((sc) => {
+        const btn = document.createElement("button");
+        btn.className = "scheme";
+        btn.setAttribute("role", "radio");
+        btn.setAttribute("aria-checked", String(sc.id === scheme.id));
+        btn.style.background = sc.term.background!;
+        btn.style.color = sc.term.foreground!;
+        btn.innerHTML = `<span class="name"></span><span class="swatches">${
+            (["red", "green", "yellow", "blue", "magenta", "cyan"] as const)
+                .map((c) => `<span style="background:${sc.term[c]}"></span>`).join("")}</span>`;
+        btn.querySelector(".name")!.textContent = sc.name;
+        btn.onclick = () => {
+            updatePrefs({scheme: sc.id});
+            schemesEl.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+        };
+        return btn;
+    }));
+
+    const t = scheme.term as Record<string, string>;
+    previewEl.style.background = t.background;
+    previewEl.style.color = t.foreground;
+    previewEl.style.fontFamily = fontStack(prefs.fontFamily, prefs.customFont);
+    previewEl.style.fontSize = `${prefs.fontSize}px`;
+    previewEl.querySelectorAll<HTMLElement>("[data-c]").forEach((el) => (el.style.color = t[el.dataset.c!]));
+}
+
+function openSettings(): void {
+    settingsEl.hidden = false;
+    renderSettings();
+    fontSelect.focus();
+}
+
+function closeSettings(): void {
+    settingsEl.hidden = true;
+    active?.term.focus();
+}
+
 
 async function copy(): Promise<void> {
     const el = document.activeElement;
@@ -297,6 +428,7 @@ const actions: Record<string, () => unknown> = {
     "find": openFind,
     "find-next": () => find(),
     "toggle-sidebar": toggleSidebar,
+    "settings": openSettings,
     "font-bigger": () => setFontSize(prefs.fontSize + 1),
     "font-smaller": () => setFontSize(prefs.fontSize - 1),
     "font-reset": () => setFontSize(DEFAULT_FONT_SIZE),
@@ -309,8 +441,19 @@ for (let i = 1; i <= 9; i++) actions[`select-tab-${i}`] = () => activate(i === 9
 
 async function boot(): Promise<void> {
     if (isMac) appEl.classList.add("is-mac");
+    applyUi(getScheme(prefs.scheme));
     applySidebar();
     setupResizer();
+    setupSettings();
+
+    // Settings changed in another window: follow along.
+    window.addEventListener("storage", (e) => {
+        if (e.key !== PREFS_KEY) return;
+        prefs = loadPrefs();
+        applySidebar();
+        applyLook();
+        renderSettings();
+    });
 
     [windowName, home] = await Promise.all([Window.Name(), API.HomeDir()]);
     $("app-version").textContent = "v" + (await API.Version());
