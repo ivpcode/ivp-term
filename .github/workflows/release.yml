@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+    # Pushing a branch named release/vX.Y.Z also cuts release vX.Y.Z
+    # (the tag is created by the publish step).
+    branches: ["release/v*.*.*"]
   workflow_dispatch:
     inputs:
       version:
@@ -37,7 +40,7 @@ jobs:
 
       - name: Resolve version
         run: |
-          if [ -n "${{ github.event.inputs.version }}" ]; then V="${{ github.event.inputs.version }}"; else V="${GITHUB_REF_NAME#v}"; fi
+          if [ -n "${{ github.event.inputs.version }}" ]; then V="${{ github.event.inputs.version }}"; else V="${GITHUB_REF_NAME#release/}"; V="${V#v}"; fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
 
       - uses: actions/setup-go@v5
@@ -102,6 +105,11 @@ jobs:
     needs: package
     runs-on: ubuntu-24.04
     steps:
+      - name: Resolve tag
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then V="${{ github.event.inputs.version }}"; else V="${GITHUB_REF_NAME#release/}"; V="${V#v}"; fi
+          echo "TAG=v$V" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -113,8 +121,9 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.version && format('v{0}', github.event.inputs.version) || github.ref_name }}
-          name: ivpterm ${{ github.event.inputs.version && format('v{0}', github.event.inputs.version) || github.ref_name }}
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: ivpterm ${{ env.TAG }}
           draft: ${{ github.event_name == 'workflow_dispatch' }}
           generate_release_notes: true
           files: dist/*
