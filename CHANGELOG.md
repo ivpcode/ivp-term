@@ -6,6 +6,16 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-04
+
+### Fixed
+- The macOS app showed the stock Wails icon: the leftover `Assets.car` and
+  `CFBundleIconName` took precedence over `icons.icns`. Both are gone, so the
+  Phosphor Glass icon is used in the Dock, Finder and app switcher.
+
+### Changed
+- The `.dmg` uses the new icon for its file icon and has an ivpterm background.
+
 ## [0.1.4] - 2026-12-04
 
 ### Changed
