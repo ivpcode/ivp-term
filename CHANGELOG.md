@@ -6,6 +6,13 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-05
+
+### Fixed
+- macOS: Ctrl+click opens the menu of tabs, sidebar entries and terminals. WKWebView
+  did not send a contextmenu event for it (not on a draggable tab at least), so the
+  app now opens the menu on the Ctrl+mouse-down itself.
+
 ## [0.8.3] - 2026-12-05
 
 ### Fixed

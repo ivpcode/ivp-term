@@ -279,10 +279,9 @@ async function addPane(sec: Section, cwd: string, existing?: SessionInfo): Promi
             if (active !== pane) show(pane, false);
         },
     });
-    pane.el.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
+    onMenu(pane.el, (x, y) => {
         focusPane(pane);
-        paneMenu(pane, e.clientX, e.clientY);
+        paneMenu(pane, x, y);
     });
     // Next to the section's active tab.
     const at = sec.active ? sec.tabs.indexOf(sec.active) + 1 : sec.tabs.length;
@@ -534,6 +533,33 @@ function cyclePane(delta: number): void {
 
 // ---------------------------------------------------------------- context menus
 
+/**
+ * Opens a menu on right-click and, on macOS, on Ctrl+click. WKWebView does not turn a
+ * Ctrl+click into a contextmenu event everywhere (not on a draggable tab, for one),
+ * so the mouse-down opens it; a contextmenu that may still follow is ignored.
+ */
+let menuOpenedAt = 0;
+function onMenu(el: HTMLElement, open: (x: number, y: number) => void): void {
+    el.addEventListener("mousedown", (e) => {
+        if (!isMac || !e.ctrlKey || e.button !== 0) return;
+        e.preventDefault(); // no text selection, no tab drag, no window drag
+        e.stopPropagation();
+        menuOpenedAt = Date.now();
+        // The click that follows on release is part of the Ctrl+click: swallow it.
+        el.addEventListener("click", (c) => {
+            c.stopPropagation();
+            c.preventDefault();
+        }, {capture: true, once: true});
+        open(e.clientX, e.clientY);
+    }, true);
+    el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (Date.now() - menuOpenedAt < 500) return;
+        open(e.clientX, e.clientY);
+    });
+}
+
 const KEYS = isMac
     ? {expand: "⇧⌘X", splitV: "⌘D", splitH: "⇧⌘D", newTab: "⌘T", dup: "⇧⌘T", rename: "⌘R", closePane: "⌘W",
         copy: "⌘C", paste: "⌘V", all: "⌘A", clear: "⌘K", find: "⌘F"}
@@ -771,11 +797,7 @@ function tabItem(sec: Section, pane: Tab, index: number): HTMLElement {
         } else show(pane);
     };
     el.ondblclick = (e) => !(e.target as Element).closest(".close, input") && startRename(pane.id, "tab");
-    el.oncontextmenu = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        tabMenu(pane, e.clientX, e.clientY);
-    };
+    onMenu(el, (x, y) => tabMenu(pane, x, y));
     el.querySelector<HTMLButtonElement>(".close")!.onclick = () => closePane(pane);
     return el;
 }
@@ -832,11 +854,7 @@ function sessionItem(id: string, tab?: Tab, background = false): HTMLLIElement {
     more.classList.add("more");
     li.appendChild(more);
     li.ondblclick = () => startRename(id);
-    li.oncontextmenu = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        sessionMenu(id, tab, background, e.clientX, e.clientY);
-    };
+    onMenu(li, (x, y) => sessionMenu(id, tab, background, x, y));
     li.onclick = () => {
         if (tab) focusPane(tab);
         else if (background && s) void newTab("", s);
