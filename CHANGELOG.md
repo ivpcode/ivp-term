@@ -6,6 +6,16 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+### Added
+- **Status bar for `ivpt a`**: while attached from a terminal, a blue bar on the last row
+  shows `ivpt <version> │ <session> │ <host>` on the left and `Ctrl-\ detach │ <time>` on
+  the right, so it is always clear you are inside a session (and on which machine). The
+  session gets one row less and a scroll region keeps its output above the bar; the bar is
+  redrawn at once when a program resets the region or clears the screen. It disappears on
+  detach. Set `IVPT_STATUS=off` to hide it.
+
 ## [0.4.2] - 2026-12-05
 
 ### Changed

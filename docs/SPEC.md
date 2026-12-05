@@ -141,6 +141,10 @@ the app and can be reached over SSH.
 - **CLI.** The same binary handles `ivpt ls | a | new | kill | rename | kill-server |
   version` before Wails starts, so it works without a display (SSH). `ivpt` is a link to
   the app executable. `Ctrl-\` detaches.
+- **Status bar.** `ivpt a` gives the session `rows-1`, sets a DECSTBM scroll region above
+  the last row and draws a blue bar there (version, session, host, detach key, time),
+  repainted every second and right after output that resets the region (`CSI r`, `?1049`,
+  `?47`, RIS) or erases the screen. `IVPT_STATUS=off` disables it.
 - **Server edition.** `cmd/ivpt` builds the same CLI and daemon without Wails
   (`CGO_ENABLED=0` on Linux; cgo on macOS for live cwd). With no arguments it attaches.
 - **Windows.** No daemon yet: the server runs in-process over `net.Pipe`, so sessions end

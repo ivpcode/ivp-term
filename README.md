@@ -81,6 +81,8 @@ ivpt kill work     # end a session and its programs
 ivpt kill-server   # end every session and stop the daemon
 ```
 
+While attached, a blue bar on the last row shows `ivpt <version> │ <session> │ <host>` and
+the detach key, so you always know you are inside a session (`IVPT_STATUS=off` hides it).
 Press `Ctrl-\` to detach: the session keeps running. A session can be shown in the
 app and in an SSH terminal at the same time; the size follows whoever typed last.
 

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/ivpcode/ivp-term/internal/daemon"
 	"golang.org/x/term"
@@ -43,23 +45,41 @@ func cliAttach(name string, create bool) int {
 		return 0
 	}
 
-	cols, rows := termSize()
+	bar := newStatusBar(id)
+	cols, rows := bar.size(termSize())
 	type end struct {
 		exited bool
 		code   int
 	}
 	done := make(chan end, 1)
 	out := os.Stdout
+	var outMu sync.Mutex // session output and bar redraws must not interleave
+	write := func(s string) {
+		outMu.Lock()
+		_, _ = out.WriteString(s)
+		outMu.Unlock()
+	}
 	// Start from a clean screen; the replay rebuilds what the session showed.
-	_, _ = out.WriteString("\x1b[H\x1b[2J")
+	write("\x1b[H\x1b[2J" + bar.setup())
 	stream, err := daemon.Attach(daemon.Dial, "cli", id, cols, rows,
-		func(b []byte) { _, _ = out.Write(b) },
+		func(b []byte) {
+			outMu.Lock()
+			_, _ = out.Write(b)
+			if fix := bar.after(b); fix != "" {
+				_, _ = out.WriteString(fix)
+			}
+			outMu.Unlock()
+		},
 		func(exited bool, code int) { done <- end{exited, code} })
 	if err != nil {
+		write(bar.clear())
 		return fail(err)
 	}
 	label := stream.Info.Label()
-	fmt.Fprintf(out, "\x1b]2;%s\x07", label)
+	outMu.Lock()
+	bar.session = label
+	outMu.Unlock()
+	write(fmt.Sprintf("\x1b]2;%s\x07", label) + bar.setup())
 
 	state, err := term.MakeRaw(int(os.Stdin.Fd()))
 	if err != nil {
@@ -68,7 +88,10 @@ func cliAttach(name string, create bool) int {
 	}
 	restore := func() {
 		_ = term.Restore(int(os.Stdin.Fd()), state)
-		_, _ = out.WriteString(resetModes)
+		outMu.Lock()
+		_, _ = out.WriteString(bar.clear() + resetModes)
+		bar.on = false // no more redraws once detached
+		outMu.Unlock()
 	}
 
 	winch := make(chan os.Signal, 1)
@@ -76,8 +99,21 @@ func cliAttach(name string, create bool) int {
 	defer signal.Stop(winch)
 	go func() {
 		for range winch {
-			c, r := termSize()
+			outMu.Lock()
+			c, r := bar.size(termSize())
+			outMu.Unlock()
 			_ = stream.Resize(c, r)
+			write(bar.setup())
+		}
+	}()
+	// Keep the clock current and repaint the bar in case a program drew over it.
+	clock := time.NewTicker(time.Second)
+	defer clock.Stop()
+	go func() {
+		for range clock.C {
+			outMu.Lock()
+			_, _ = out.WriteString(bar.draw())
+			outMu.Unlock()
 		}
 	}()
 
