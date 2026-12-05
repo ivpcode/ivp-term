@@ -6,6 +6,16 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-05
+
+### Fixed
+- **Terminals froze under fast output** (a TUI like Claude Code over ssh, a long `for`
+  loop…): the daemon queued output chunk by chunk and dropped the app after 512 pending
+  chunks, leaving its terminal silent. Output is now merged into one backlog sent in large
+  frames; only a client 8 MiB behind is dropped.
+- When the app is dropped anyway (or the daemon restarts), it reattaches by itself: the
+  terminal is cleared and the session's recent output replayed, instead of staying frozen.
+
 ## [0.4.0] - 2026-12-05
 
 ### Changed

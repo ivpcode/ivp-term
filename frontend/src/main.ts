@@ -1140,6 +1140,11 @@ async function boot(): Promise<void> {
         }
     });
 
+    WailsEvents.On(Events.Reset, (e) => {
+        const {id} = e.data as {id: string};
+        findPane(id)?.term.reset();
+    });
+
     WailsEvents.On(Events.Exit, (e) => {
         const {id, code} = e.data as ExitEvent;
         const tab = findPane(id);

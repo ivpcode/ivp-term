@@ -43,9 +43,53 @@ type attachment struct {
 	cols   int
 	rows   int
 	active time.Time
-	out    chan []byte
 	done   chan struct{}
 	once   sync.Once
+
+	// Output waiting to be sent. Small chunks (a TUI redrawing over ssh writes
+	// thousands) are merged, so only a client that is really stuck, with
+	// maxBacklog bytes queued, gets dropped.
+	qmu     sync.Mutex
+	pending []byte
+	sending bool
+	wake    chan struct{}
+}
+
+const (
+	maxBacklog = 8 << 20
+	maxFrame   = 256 << 10
+)
+
+// push queues output for the client; false means it is too far behind.
+func (a *attachment) push(b []byte) bool {
+	a.qmu.Lock()
+	if len(a.pending)+len(b) > maxBacklog {
+		a.qmu.Unlock()
+		return false
+	}
+	a.pending = append(a.pending, b...)
+	a.qmu.Unlock()
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+	return true
+}
+
+// take hands the writer everything queued so far.
+func (a *attachment) take() []byte {
+	a.qmu.Lock()
+	defer a.qmu.Unlock()
+	b := a.pending
+	a.pending = nil
+	a.sending = len(b) > 0
+	return b
+}
+
+func (a *attachment) idle() bool {
+	a.qmu.Lock()
+	defer a.qmu.Unlock()
+	return len(a.pending) == 0 && !a.sending
 }
 
 func (a *attachment) close() {
@@ -268,7 +312,7 @@ func (s *Server) serveAttach(conn *ipc.Conn, raw net.Conn, hello ipc.Hello) {
 	a := &attachment{
 		conn: conn, raw: raw, client: hello.Client,
 		cols: hello.Cols, rows: hello.Rows, active: time.Now(),
-		out: make(chan []byte, 512), done: make(chan struct{}),
+		done: make(chan struct{}), wake: make(chan struct{}, 1),
 	}
 	if a.client == "" {
 		a.client = "cli"
@@ -328,18 +372,27 @@ func (s *Server) serveAttach(conn *ipc.Conn, raw net.Conn, hello ipc.Hello) {
 	}
 }
 
-// writer forwards output to one client; a client that cannot keep up is dropped
-// instead of slowing the shell down for everybody else.
+// writer forwards output to one client in as few frames as possible; a client
+// that falls maxBacklog behind is dropped instead of slowing the shell down for
+// everybody else (it can reattach and get the replay).
 func (s *Server) writer(a *attachment) {
 	for {
 		select {
 		case <-a.done:
 			return
-		case b := <-a.out:
-			if a.conn.Send(ipc.KindOutput, b) != nil {
-				a.close()
-				return
+		case <-a.wake:
+			b := a.take()
+			for len(b) > 0 {
+				n := min(len(b), maxFrame)
+				if a.conn.Send(ipc.KindOutput, b[:n]) != nil {
+					a.close()
+					return
+				}
+				b = b[n:]
 			}
+			a.qmu.Lock()
+			a.sending = false
+			a.qmu.Unlock()
 		}
 	}
 }
@@ -378,10 +431,8 @@ func (s *Server) onData(id string, data []byte) {
 	}
 	r.Write(data)
 	for a := range s.attached[id] {
-		select {
-		case a.out <- data:
-		default:
-			a.close() // too slow: it can reattach and replay
+		if !a.push(data) {
+			a.close() // stuck: it can reattach and replay
 		}
 	}
 	s.mu.Unlock()
@@ -404,7 +455,7 @@ func (s *Server) dropSession(id string, code int) {
 		// Let queued output reach the client before the exit notice.
 		deadline := time.After(500 * time.Millisecond)
 	drain:
-		for len(a.out) > 0 {
+		for !a.idle() {
 			select {
 			case <-deadline:
 				break drain

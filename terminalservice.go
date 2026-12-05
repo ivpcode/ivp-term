@@ -19,6 +19,7 @@ const (
 	EventSessionsChanged = "sessions:changed" // []session.Info
 	EventFocusSession    = "session:focus"    // {window, id}
 	EventMenuAction      = "menu:action"      // {window, action}
+	EventReset           = "pty:reset"        // {id}: clear the terminal, a replay follows
 )
 
 // DataEvent carries a chunk of PTY output.
@@ -57,8 +58,9 @@ type TerminalService struct {
 }
 
 type attached struct {
-	stream *daemon.Stream
-	window string
+	stream     *daemon.Stream
+	window     string
+	cols, rows int
 }
 
 func newTerminalService(app *App) *TerminalService {
@@ -147,7 +149,16 @@ func (t *TerminalService) Attach(window, id string, cols, rows int) (session.Inf
 	}
 	t.mu.Unlock()
 
-	var a *attached
+	a, err := t.attach(window, id, cols, rows)
+	if err != nil {
+		return session.Info{}, err
+	}
+	t.app.emit(EventSessionsChanged, t.List())
+	return t.decorate(a.stream.Info), nil
+}
+
+func (t *TerminalService) attach(window, id string, cols, rows int) (*attached, error) {
+	a := &attached{window: window, cols: cols, rows: rows}
 	stream, err := daemon.Attach(daemon.DialOrStart, "gui", id, cols, rows,
 		func(b []byte) {
 			t.app.emit(EventData, DataEvent{ID: id, Data: base64.StdEncoding.EncodeToString(b)})
@@ -159,20 +170,58 @@ func (t *TerminalService) Attach(window, id string, cols, rows int) (session.Inf
 				delete(t.streams, id)
 			}
 			t.mu.Unlock()
-			if exited && mine {
+			switch {
+			case !mine:
+			case exited:
 				t.app.emit(EventExit, ExitEvent{ID: id, Code: code})
+			default:
+				// Dropped (the app fell too far behind, or the daemon restarted):
+				// attach again rather than leave a frozen terminal.
+				go t.reattach(a, id)
 			}
 			t.app.emit(EventSessionsChanged, t.List())
 		})
 	if err != nil {
-		return session.Info{}, err
+		return nil, err
 	}
-	a = &attached{stream: stream, window: window}
+	a.stream = stream
 	t.mu.Lock()
-	t.streams[stream.Info.ID] = a
+	t.streams[id] = a
 	t.mu.Unlock()
-	t.app.emit(EventSessionsChanged, t.List())
-	return t.decorate(stream.Info), nil
+	return a, nil
+}
+
+func (t *TerminalService) reattach(old *attached, id string) {
+	for i := 0; i < 10; i++ {
+		time.Sleep(time.Duration(100*(i+1)) * time.Millisecond)
+		t.mu.Lock()
+		taken := t.streams[id] != nil
+		t.mu.Unlock()
+		if taken {
+			return
+		}
+		t.app.emit(EventReset, TargetEvent{ID: id})
+		if _, err := t.attach(old.window, id, old.cols, old.rows); err == nil {
+			t.app.emit(EventSessionsChanged, t.List())
+			return
+		}
+		if ctl, err := t.control(); err == nil {
+			if list, err := ctl.List(); err == nil && !contains(list, id) {
+				t.app.emit(EventExit, ExitEvent{ID: id, Code: -1}) // it ended meanwhile
+				return
+			}
+		}
+	}
+	t.app.emit(EventExit, ExitEvent{ID: id, Code: -1})
+}
+
+func contains(list []session.Info, id string) bool {
+	for _, s := range list {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // ClaimRunning hands the sessions that are running but shown nowhere to a
@@ -242,8 +291,14 @@ func (t *TerminalService) Write(id, data string) error {
 
 // Resize updates the size of the session's terminal.
 func (t *TerminalService) Resize(id string, cols, rows int) error {
-	if s := t.stream(id); s != nil {
-		return s.Resize(cols, rows)
+	t.mu.Lock()
+	a := t.streams[id]
+	if a != nil {
+		a.cols, a.rows = cols, rows
+	}
+	t.mu.Unlock()
+	if a != nil {
+		return a.stream.Resize(cols, rows)
 	}
 	return nil
 }

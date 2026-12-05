@@ -24,6 +24,8 @@ export interface TargetEvent { window: string; id?: string; action?: string }
 export const Events = {
     Data: "pty:data",
     Exit: "pty:exit",
+    /** The app was reattached to a session: clear the terminal, its replay follows. */
+    Reset: "pty:reset",
     SessionsChanged: "sessions:changed",
     FocusSession: "session:focus",
     MenuAction: "menu:action",
