@@ -55,6 +55,9 @@ func baseEnv(version string) []string {
 		}
 		filtered = append(filtered, kv)
 	}
+	if runtime.GOOS != "windows" {
+		filtered = withUTF8Locale(filtered, os.Getenv)
+	}
 	return append(filtered,
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",

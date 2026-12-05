@@ -258,8 +258,6 @@ html.crt .term::before {
 .ctx-menu .sep { height: 1px; margin: 4px 6px; background: var(--border); }
 
 /* Per-session colours */
-.session.tinted { box-shadow: inset 3px 0 0 var(--tint-fg); }
-.tab.tinted { box-shadow: inset 0 -2px 0 var(--tint-fg); }
 .modal.small { width: min(460px, calc(100vw - 48px)); }
 .modal .note { margin: 0; font-size: 12px; color: var(--fg-dim); }
 .swatches { display: flex; flex-wrap: wrap; gap: 7px; }

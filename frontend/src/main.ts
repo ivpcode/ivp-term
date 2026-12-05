@@ -53,6 +53,19 @@ let tabs: TabGroup[] = [];
 let current: TabGroup | null = null; // the visible tab
 let active: Tab | null = null; // the focused pane of the visible tab
 const weights = new WeakMap<Tab, number>(); // relative pane sizes
+// Where each pane's tab stood before it was split in, so Expand can put it back.
+const ranks = new WeakMap<Tab, number>();
+// Panes that just changed size: the shell redraws its prompt, which is not "activity".
+const quietUntil = new WeakMap<Tab, number>();
+
+/** Numbers every pane by tab order; panes already in a split keep their relative order. */
+function rememberOrder(): void {
+    let n = 0;
+    for (const g of tabs) {
+        const ordered = g.panes.length > 1 ? [...g.panes].sort((a, b) => (ranks.get(a) ?? 0) - (ranks.get(b) ?? 0)) : g.panes;
+        for (const p of ordered) ranks.set(p, n++);
+    }
+}
 
 const allPanes = () => tabs.flatMap((g) => g.panes);
 const findPane = (id: string) => allPanes().find((p) => p.id === id);
@@ -67,11 +80,73 @@ async function newTab(cwd = ""): Promise<void> {
     await addPane(group, cwd, null);
 }
 
-/** Splits the focused pane. The tab's first split fixes its orientation. */
-function split(dir: "v" | "h"): void {
-    if (!current || !active) return;
-    if (!current.dir) current.dir = dir;
-    void addPane(current, info(active.id)?.cwd ?? "", active);
+/** The tab that a split brings in when none is named: the next one, else the previous. */
+function neighbour(group: TabGroup): TabGroup | undefined {
+    const i = tabs.indexOf(group);
+    return tabs[i + 1] ?? tabs[i - 1];
+}
+
+/**
+ * Splits the current tab by moving another existing tab into it, beside the focused pane
+ * (vertical: side by side, horizontal: stacked). No new shell is started. The tab's first
+ * split fixes its direction. Expand turns the panes back into separate tabs.
+ */
+function split(dir: "v" | "h", source?: TabGroup): void {
+    const target = current;
+    if (!target) return;
+    const from = source && source !== target ? source : neighbour(target);
+    if (!from || from === target || from.panes.length === 0) return;
+    rememberOrder();
+    if (!target.dir) target.dir = dir;
+    const at = target.focus ? target.panes.indexOf(target.focus) + 1 : target.panes.length;
+    target.panes.splice(at, 0, ...from.panes);
+    target.panes.forEach((p) => weights.set(p, 1));
+    target.focus = from.focus ?? from.panes[0];
+    from.panes = [];
+    from.el.remove();
+    tabs.splice(tabs.indexOf(from), 1);
+    layout(target);
+    activate(target);
+}
+
+function makeGroup(panes: Tab[], at: number): TabGroup {
+    const el = document.createElement("div");
+    el.className = "tabgroup";
+    terminalsEl.appendChild(el);
+    const group: TabGroup = {el, panes, dir: "", focus: panes[0] ?? null};
+    panes.forEach((p) => weights.set(p, 1));
+    tabs.splice(at, 0, group);
+    layout(group);
+    return group;
+}
+
+/** Undoes the splits: every pane of the tab goes back to its own tab, in order. */
+function expand(group: TabGroup | null | undefined): void {
+    if (!group || group.panes.length < 2) return;
+    const focus = group.focus;
+    // Back to the order the tabs had before they were split together.
+    const [first, ...rest] = [...group.panes].sort((a, b) => (ranks.get(a) ?? 0) - (ranks.get(b) ?? 0));
+    group.panes = [first];
+    group.dir = "";
+    group.focus = first;
+    weights.set(first, 1);
+    layout(group);
+    let at = tabs.indexOf(group) + 1;
+    for (const p of rest) makeGroup([p], at++);
+    focusPane(focus ?? first);
+}
+
+/** Takes one pane out of a split into a tab of its own, right after it. */
+function detach(pane: Tab): void {
+    const group = groupOf(pane);
+    if (!group || group.panes.length < 2) return;
+    group.panes.splice(group.panes.indexOf(pane), 1);
+    if (group.panes.length === 1) group.dir = "";
+    if (group.focus === pane) group.focus = group.panes[0];
+    group.panes.forEach((p) => weights.set(p, 1));
+    layout(group);
+    makeGroup([pane], tabs.indexOf(group) + 1);
+    focusPane(pane);
 }
 
 async function addPane(group: TabGroup, cwd: string, after: Tab | null): Promise<void> {
@@ -90,9 +165,11 @@ async function addPane(group: TabGroup, cwd: string, after: Tab | null): Promise
             }
         },
         onFocus: () => {
-            if (group.focus === pane && active === pane) return;
-            group.focus = pane;
-            if (current === group) {
+            // Look the tab up: splits and Expand move panes between tabs.
+            const g = groupOf(pane);
+            if (!g || (g.focus === pane && active === pane)) return;
+            g.focus = pane;
+            if (current === g) {
                 active = pane;
                 pane.activity = pane.bell = false;
                 render();
@@ -138,6 +215,8 @@ function layout(group: TabGroup): void {
         children.push(p.el);
     });
     group.el.replaceChildren(...children);
+    const until = Date.now() + 1500;
+    group.panes.forEach((p) => quietUntil.set(p, until));
     requestAnimationFrame(() => group.panes.forEach((p) => p.refit()));
 }
 
@@ -265,18 +344,28 @@ function closeOtherTabs(keep: TabGroup): void {
 // ---------------------------------------------------------------- context menus
 
 const KEYS = isMac
-    ? {splitV: "⌘D", splitH: "⇧⌘D", newTab: "⌘T", dup: "⇧⌘T", rename: "⌘R", closePane: "⌘W", closeTab: "⌥⌘W",
+    ? {expand: "⇧⌘X", splitV: "⌘D", splitH: "⇧⌘D", newTab: "⌘T", dup: "⇧⌘T", rename: "⌘R", closePane: "⌘W", closeTab: "⌥⌘W",
         copy: "⌘C", paste: "⌘V", all: "⌘A", clear: "⌘K", find: "⌘F"}
-    : {splitV: "Ctrl+Shift+E", splitH: "Ctrl+Shift+O", newTab: "Ctrl+Shift+T", dup: "Ctrl+Shift+D", rename: "Ctrl+Shift+R",
+    : {expand: "Ctrl+Shift+X", splitV: "Ctrl+Shift+E", splitH: "Ctrl+Shift+O", newTab: "Ctrl+Shift+T", dup: "Ctrl+Shift+D", rename: "Ctrl+Shift+R",
         closePane: "Ctrl+Shift+W", closeTab: "Ctrl+Shift+Alt+W", copy: "Ctrl+Shift+C", paste: "Ctrl+Shift+V",
         all: "Ctrl+Shift+A", clear: "Ctrl+Shift+K", find: "Ctrl+Shift+F"};
 
-/** Split items: once a tab has a direction, the other one is greyed out. */
-function splitItems(group: TabGroup): MenuItem[] {
-    const locked = (d: Dir) => (group.dir && group.dir !== d ? `This tab is split ${group.dir === "v" ? "vertically" : "horizontally"}: new panes follow that direction.` : undefined);
+/**
+ * Split items. From another tab's menu they bring that tab beside the current one; from the
+ * current tab or a terminal they bring in the next tab. Once the current tab has a
+ * direction, the other one is greyed out. Expand undoes it.
+ */
+function splitItems(source?: TabGroup): MenuItem[] {
+    const target = current;
+    const from = source && source !== target ? source : target ? neighbour(target) : undefined;
+    const none = !target || !from ? "There is no other tab to put beside this one." : undefined;
+    const locked = (d: Dir) =>
+        none ?? (target?.dir && target.dir !== d ? `This tab is split ${target.dir === "v" ? "vertically" : "horizontally"}: tabs you add follow that direction.` : undefined);
+    const name = from ? ` with ${label(info((from.focus ?? from.panes[0])?.id ?? ""))}` : "";
     return [
-        {label: "Split Vertically", shortcut: KEYS.splitV, disabled: !!locked("v"), hint: locked("v"), run: () => split("v")},
-        {label: "Split Horizontally", shortcut: KEYS.splitH, disabled: !!locked("h"), hint: locked("h"), run: () => split("h")},
+        {label: `Split Vertically${name}`, shortcut: source && source !== target ? undefined : KEYS.splitV, disabled: !!locked("v"), hint: locked("v"), run: () => split("v", from)},
+        {label: `Split Horizontally${name}`, shortcut: source && source !== target ? undefined : KEYS.splitH, disabled: !!locked("h"), hint: locked("h"), run: () => split("h", from)},
+        {label: "Expand", shortcut: KEYS.expand, disabled: !target || target.panes.length < 2, hint: "Put every pane of this tab back into its own tab", run: () => expand(target)},
     ];
 }
 
@@ -296,7 +385,7 @@ function tabMenu(group: TabGroup, x: number, y: number): void {
         {label: "Move Tab Left", disabled: i <= 0, run: () => moveTab(group, -1)},
         {label: "Move Tab Right", disabled: i >= tabs.length - 1, run: () => moveTab(group, 1)},
         "-",
-        ...(group.panes.length > 1 ? [{label: "Close Pane", shortcut: KEYS.closePane, run: () => closePane(active ?? undefined)}] : []),
+        ...(group.panes.length > 1 ? [{label: "Close Pane", shortcut: KEYS.closePane, run: () => closePane(focus)}] : []),
         {label: "Close Other Tabs", disabled: tabs.length < 2, run: () => closeOtherTabs(group)},
         {label: group.panes.length > 1 ? `Close Tab (${group.panes.length} panes)` : "Close Tab", shortcut: KEYS.closeTab, danger: true, run: () => closeTab(group)},
     ], refocus);
@@ -311,7 +400,8 @@ function paneMenu(pane: Tab, x: number, y: number): void {
         {label: "Select All", shortcut: KEYS.all, run: () => pane.term.selectAll()},
         {label: "Clear Buffer", shortcut: KEYS.clear, run: () => pane.term.clear()},
         "-",
-        ...splitItems(group),
+        ...splitItems(),
+        ...(group.panes.length > 1 ? [{label: "Move to New Tab", run: () => detach(pane)}] : []),
         "-",
         {label: "Find…", shortcut: KEYS.find, run: openFind},
         {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(pane.id)},
@@ -369,10 +459,6 @@ function render(): void {
             const count = g.panes.length > 1 ? `<span class="panes" title="${g.panes.length} panes">${g.dir === "h" ? "☰" : "◫"}${g.panes.length}</span>` : "";
             el.innerHTML = `<span class="label"></span>${count}${i < 9 ? `<span class="index">${isMac ? "⌘" : "Alt+"}${i + 1}</span>` : ""}<button class="icon-btn small close" title="Close tab">${closeIcon}</button>`;
             el.querySelector(".label")!.textContent = label(info(focus?.id ?? ""));
-            if (focus && (focus.colors.fg || focus.colors.bg)) {
-                el.classList.add("tinted");
-                el.style.setProperty("--tint-fg", tint(focus));
-            }
             el.onmousedown = (e) => {
                 if (e.button === 1) closeTab(g);
                 else if (!(e.target as Element).closest(".close")) activate(g);
@@ -380,7 +466,6 @@ function render(): void {
             el.ondblclick = () => focus && startRename(focus.id);
             el.oncontextmenu = (e) => {
                 e.preventDefault();
-                activate(g);
                 tabMenu(g, e.clientX, e.clientY);
             };
             el.querySelector<HTMLButtonElement>(".close")!.onclick = () => closeTab(g);
@@ -440,10 +525,6 @@ function sessionItem(id: string, tab?: Tab): HTMLLIElement {
     if (tab) actions.appendChild(iconButton(closeIcon, "Close", () => closePane(tab)));
     li.appendChild(actions);
     li.ondblclick = () => startRename(id);
-    if (tab && (tab.colors.bg || tab.colors.fg)) {
-        li.classList.add("tinted");
-        li.style.setProperty("--tint-fg", tint(tab));
-    }
     if (tab) {
         li.oncontextmenu = (e) => {
             e.preventDefault();
@@ -549,15 +630,6 @@ function look(pane?: Tab): TabLook {
         fontFamily: fontStack(prefs.fontFamily, prefs.customFont),
         theme,
     };
-}
-
-/** The colour that marks a recoloured session in the sidebar and tab bar: whichever of
- *  its font and background colours stands out against the chrome. */
-function tint(pane: Tab): string {
-    const fg = String(look(pane).theme.foreground).slice(0, 7);
-    const chrome = luminance(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#0e1016");
-    if (!pane.colors.bg) return fg;
-    return Math.abs(luminance(fg) - chrome) >= Math.abs(luminance(pane.colors.bg) - chrome) ? fg : pane.colors.bg;
 }
 
 /** Applies a pane's look, including the container background and glow it sits on. */
@@ -868,6 +940,7 @@ const actions: Record<string, () => unknown> = {
     "close-pane": () => closePane(active ?? undefined),
     "split-vertical": () => split("v"),
     "split-horizontal": () => split("h"),
+    "expand": () => expand(current),
     "next-pane": () => cyclePane(1),
     "prev-pane": () => cyclePane(-1),
     "rename-tab": () => active && startRename(active.id),
@@ -917,7 +990,7 @@ async function boot(): Promise<void> {
             return;
         }
         tab.write(decoder(data));
-        if (!current?.panes.includes(tab) && !tab.activity) {
+        if (!current?.panes.includes(tab) && !tab.activity && Date.now() > (quietUntil.get(tab) ?? 0)) {
             tab.activity = true;
             render();
         }

@@ -121,32 +121,38 @@ to the DOM renderer when WebGL is unavailable).
 - **New Window** opens a fresh window with one tab in `$HOME`.
 - **New Tab** opens a tab in `$HOME`; **Duplicate Tab** opens one in the current tab's cwd.
 - Closing the last tab closes the window. Closing a window kills its shells.
-- **Split panes.** A tab holds one or more panes, each with its own session (and its own
-  Term-N name in the sidebar). **Split Vertically** puts a new pane beside the focused one,
-  **Split Horizontally** below it; the new pane starts in the focused pane's cwd.
-  The first split fixes the tab's direction: every later split in that tab adds a pane in
-  the same direction, whichever command is used. Panes start equal and the dividers can be
-  dragged. Closing panes until one is left frees the direction again. Close Pane closes the
-  focused pane (and the tab with its last pane); Close Tab closes every pane of the tab.
-  Unfocused panes are slightly dimmed; the tab shows the pane count (◫ row, ☰ column).
+- **Split panes.** A split never starts a new shell: it puts an **existing tab** beside the
+  current one. **Split Vertically** places it side by side, **Split Horizontally** stacks it.
+  From the menu bar or the shortcut the next tab is brought in (the previous one if the
+  current tab is the last); from another tab's right-click menu, *that* tab is brought in
+  ("Split Vertically with Term-3"). The first split fixes the current tab's direction and
+  every later split follows it; the other command is greyed out. **Expand** (⇧⌘X /
+  Ctrl+Shift+X) undoes it: every pane goes back to its own tab, in the order the tabs had
+  before. *Move to New Tab* (terminal menu) takes out a single pane. Panes start equal and
+  the dividers can be dragged. Close Pane closes the focused pane (and the tab with its last
+  pane); Close Tab closes every pane of the tab. Unfocused panes are slightly dimmed; the
+  tab shows the pane count (◫ row, ☰ column).
 - **Per-session colours.** Each session (pane) can override the Settings font colour and
   background, from the terminal or tab menu (*Colours…*), the palette button on its sidebar
   item, or View ▸ Session Colours…. The panel offers *Default* (follow Settings), the phosphor
   presets plus a few more, background presets (black, phosphor green, amber glass, navy,
   graphite, burgundy, deep teal, paper, white) and a free colour picker for each, with a live
   preview and *Reset to defaults*. A custom background with no custom font colour picks a
-  readable text colour automatically. Glow, scanlines and monochrome still apply. A
-  recoloured session gets a colour bar in the sidebar and an underline on its tab. Colours
+  readable text colour automatically. Glow, scanlines and monochrome still apply. Colours
   live as long as the session (they are not yet restored on relaunch).
 - **Context menus** (right-click, or Ctrl+click on macOS), themed like the app and keyboard
   navigable (↑ ↓ Enter Esc):
-  - *Tab*: Split Vertically / Horizontally (the direction the tab is locked to stays enabled,
-    the other is greyed out), New Tab, Duplicate Tab, Rename…, Move Tab Left / Right,
+  - *Tab*: Split Vertically / Horizontally with this tab (the direction the current tab is
+    locked to stays enabled, the other is greyed out), Expand, New Tab, Duplicate Tab, Rename…, Move Tab Left / Right,
     Close Pane (with several panes), Close Other Tabs, Close Tab.
   - *Terminal*: Copy (when there is a selection), Paste, Select All, Clear Buffer, the split
-    items, Find…, Rename…, Close Pane.
+    items, Expand, Move to New Tab, Find…, Rename…, Colours…, Close Pane.
 - On macOS, closing the last window keeps the app running (like Terminal.app);
   clicking the Dock icon opens a new window. On Windows/Linux the app exits.
+- Shells get a UTF-8 locale: when `LANG`/`LC_*` are missing (always the case for an app
+  started from Finder or the Dock) `LANG` is set from the macOS language and region, e.g.
+  `it_IT.UTF-8`, so tmux and other tools do not print `_` for accented letters and symbols.
+  A locale the user set is never overridden.
 - Single instance: launching ivpterm again opens a new window in the running instance.
 - A shell that exits with code `0` closes its tab; a non-zero exit keeps the tab
   with a *"Process exited — press any key to close"* hint.
@@ -197,6 +203,7 @@ Shortcuts use **⌘** on macOS and **Ctrl+Shift** on Windows/Linux, because plai
 | | Duplicate Tab | ⇧⌘T | Ctrl+Shift+D |
 | | Split Vertically | ⌘D | Ctrl+Shift+E |
 | | Split Horizontally | ⇧⌘D | Ctrl+Shift+O |
+| | Expand | ⇧⌘X | Ctrl+Shift+X |
 | | Rename Tab… | ⌘R | Ctrl+Shift+R |
 | | Close Pane | ⌘W | Ctrl+Shift+W |
 | | Close Tab | ⌥⌘W | Ctrl+Shift+Alt+W |

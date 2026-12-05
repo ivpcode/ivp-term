@@ -137,8 +137,9 @@ func (a *App) buildMenu() *application.Menu {
 	// Splits follow iTerm on macOS (⌘D / ⌘⇧D) and Terminator elsewhere.
 	// Shift+[ is "{" on most layouts, so GTK never matches it: use PageUp/Down there.
 	dupKey, splitV, splitH, closeTabKey := "Ctrl+Shift+D", "Ctrl+Shift+E", "Ctrl+Shift+O", "Ctrl+Shift+Alt+W"
-	nextPane, prevPane := "Ctrl+Shift+Page Down", "Ctrl+Shift+Page Up"
+	nextPane, prevPane, expandKey := "Ctrl+Shift+Page Down", "Ctrl+Shift+Page Up", "Ctrl+Shift+X"
 	if isMac {
+		expandKey = "CmdOrCtrl+Shift+X"
 		dupKey, splitV, splitH, closeTabKey = "CmdOrCtrl+Shift+T", "CmdOrCtrl+D", "CmdOrCtrl+Shift+D", "CmdOrCtrl+Alt+W"
 		nextPane, prevPane = "CmdOrCtrl+]", "CmdOrCtrl+["
 	}
@@ -149,9 +150,11 @@ func (a *App) buildMenu() *application.Menu {
 	shell.Add("New Tab").SetAccelerator(key("T")).OnClick(a.action("new-tab"))
 	shell.Add("Duplicate Tab").SetAccelerator(dupKey).OnClick(a.action("duplicate-tab"))
 	shell.AddSeparator()
-	// The first split fixes the tab's orientation; later splits follow it.
+	// A split moves the next tab beside the current one; the first split fixes the
+	// direction and Expand puts every pane back into its own tab.
 	shell.Add("Split Vertically").SetAccelerator(splitV).OnClick(a.action("split-vertical"))
 	shell.Add("Split Horizontally").SetAccelerator(splitH).OnClick(a.action("split-horizontal"))
+	shell.Add("Expand").SetAccelerator(expandKey).OnClick(a.action("expand"))
 	shell.AddSeparator()
 	shell.Add("Rename Tab…").SetAccelerator(key("R")).OnClick(a.action("rename-tab"))
 	shell.AddSeparator()

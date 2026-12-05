@@ -6,6 +6,23 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-05
+
+### Changed
+- **Splits no longer start new shells**: Split Vertically / Horizontally put an existing
+  tab beside the current one (the next tab from the menu bar, or the tab you right-clicked).
+  The first split still fixes the direction.
+- Recoloured sessions are no longer marked with a colour bar in the sidebar and tab bar.
+
+### Added
+- **Expand** (⇧⌘X, Ctrl+Shift+X): puts every pane of a split back into its own tab, in the
+  order the tabs had before. *Move to New Tab* takes a single pane out.
+
+### Fixed
+- Accented letters and symbols (è, ù, ❯, ⏺, …) shown as `_` inside tmux: apps started from
+  Finder get no locale, so shells now get a UTF-8 `LANG` (from the macOS language and
+  region) when none is set.
+
 ## [0.1.8] - 2026-12-05
 
 ### Added
