@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/aymanbagabas/go-pty v0.2.3
 	github.com/wailsapp/wails/v3 v3.1.0
+	golang.org/x/term v0.46.0
 )
 
 require (
@@ -16,5 +17,4 @@ require (
 	github.com/u-root/u-root v0.16.0 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/sys v0.48.0 // indirect
-	golang.org/x/term v0.46.0 // indirect
 )

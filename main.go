@@ -5,6 +5,7 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
 )
 
 //go:embed all:frontend/dist
@@ -14,6 +15,11 @@ var assets embed.FS
 var Version = "0.1.0-dev"
 
 func main() {
+	// Subcommands (ls, a, new, kill, daemon…) run without starting the GUI,
+	// so the same binary works over SSH.
+	if handled, code := runCLI(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	app := NewApp(assets)
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

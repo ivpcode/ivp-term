@@ -115,6 +115,35 @@ to the DOM renderer when WebGL is unavailable).
 
 ---
 
+## 2b. Persistent sessions (daemon)
+
+Since 0.2 the PTYs live in a separate process, `ivpterm daemon`, so sessions outlive
+the app and can be reached over SSH.
+
+- **Start/stop.** The first client that finds no daemon runs `<exe> daemon` detached
+  (`setsid`, output to `daemon.log`). The daemon exits when it has no session and no
+  client for 3 s, or on `ivpt kill-server`.
+- **Socket.** `~/Library/Application Support/ivpterm/ivpterm.sock` (macOS),
+  `$XDG_RUNTIME_DIR/ivpterm/ivpterm.sock` or `/tmp/ivpterm-<uid>/` (Linux);
+  `$IVPTERM_SOCK` overrides. Directory 0700, socket 0600.
+- **Protocol** (`internal/ipc`). Frames are `[kind:1][len:4 BE][payload]`. The first frame
+  is `hello {mode, protocol, client, id, cols, rows}`.
+  - *control* connections send JSON requests (`list, create, kill, rename, title, cwd,
+    colors, shutdown`) and receive replies plus `sessions` events on every change.
+  - *attach* connections get the session info, then a replay of its last 1 MiB of output,
+    then live output; they send input, resize and detach. `exit {code}` ends the stream
+    (code −1: the session was killed).
+- **Size.** The PTY follows the client that sent input or a resize last. After a replay the
+  daemon nudges the size so full-screen programs redraw.
+- **Semantics.** Closing a tab/pane kills its session. Closing a window or quitting the app
+  detaches. *Detach (Keep Running)* detaches one session. On launch, a window that opens
+  while the app shows nothing claims every running session as tabs.
+- **CLI.** The same binary handles `ivpt ls | a | new | kill | rename | kill-server |
+  version` before Wails starts, so it works without a display (SSH). `ivpt` is a link to
+  the app executable. `Ctrl-\` detaches.
+- **Windows.** No daemon yet: the server runs in-process over `net.Pipe`, so sessions end
+  with the app.
+
 ## 3. Windows & tabs
 
 - The app opens with one window containing one tab.
@@ -307,7 +336,7 @@ installers and attaches them, plus SHA-256 checksums, to a GitHub Release.
 | 0.2 | More settings (Option-as-Meta, shell, cursor, close-on-exit), config file `~/.config/ivpterm/config.toml`. |
 | 0.3 | Themes (light, Solarized, user themes), drag-to-reorder tabs, drag a tab to another window. |
 | 0.4 | ~~Split panes~~ (shipped in 0.1.6). Native cwd lookup on Windows. |
-| 0.5 | Session restore on relaunch (layout + cwd), shell integration scripts (OSC 7/133, command status in sidebar). |
+| 0.5 | ~~Sessions that survive the app + SSH attach~~ (shipped in 0.2.0). Layout restore, shell integration scripts (OSC 7/133, command status in sidebar). |
 | later | SSH profiles, command palette, quick-terminal hotkey window, auto-update. |
 
 ## 10. Acceptance criteria for 0.1

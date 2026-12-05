@@ -18,6 +18,8 @@ const tabsEl = $("tabs");
 const listLocal = $<HTMLUListElement>("list-local");
 const listRemote = $<HTMLUListElement>("list-remote");
 const groupRemote = $("group-remote");
+const listBg = $<HTMLUListElement>("list-bg");
+const groupBg = $("group-bg");
 const findbar = $("findbar");
 const findInput = $<HTMLInputElement>("find-input");
 
@@ -71,13 +73,14 @@ const allPanes = () => tabs.flatMap((g) => g.panes);
 const findPane = (id: string) => allPanes().find((p) => p.id === id);
 const groupOf = (p: Tab) => tabs.find((g) => g.panes.includes(p));
 
-async function newTab(cwd = ""): Promise<void> {
+/** Opens a tab: a new shell, or `existing`, a session that is already running. */
+async function newTab(cwd = "", existing?: SessionInfo): Promise<void> {
     const el = document.createElement("div");
     el.className = "tabgroup";
     terminalsEl.appendChild(el);
     const group: TabGroup = {el, panes: [], dir: "", focus: null};
     tabs.push(group);
-    await addPane(group, cwd, null);
+    await addPane(group, cwd, null, existing);
 }
 
 /** The tab that a split brings in when none is named: the next one, else the previous. */
@@ -149,10 +152,10 @@ function detach(pane: Tab): void {
     focusPane(pane);
 }
 
-async function addPane(group: TabGroup, cwd: string, after: Tab | null): Promise<void> {
+async function addPane(group: TabGroup, cwd: string, after: Tab | null, existing?: SessionInfo): Promise<void> {
     const pane: Tab = new Tab(group.el, look(), isMac, {
         onInput: (d) => {
-            if (pane.exited) return closePane(pane);
+            if (pane.exited) return closePane(pane, "gone");
             if (pane.id) void API.Write(pane.id, d);
         },
         onResize: (c, r) => pane.id && void API.Resize(pane.id, c, r),
@@ -191,8 +194,14 @@ async function addPane(group: TabGroup, cwd: string, after: Tab | null): Promise
 
     creating++;
     try {
-        const s = await API.Create(windowName, cwd, pane.term.cols, pane.term.rows);
+        const s = existing
+            ? await API.Attach(windowName, existing.id, pane.term.cols, pane.term.rows)
+            : await API.Create(windowName, cwd, pane.term.cols, pane.term.rows);
         pane.id = s.id;
+        if (s.colors && (s.colors.fg || s.colors.bg)) {
+            pane.colors = {fg: s.colors.fg, bg: s.colors.bg};
+            applyPaneLook(pane);
+        }
         for (const chunk of early.get(pane.id) ?? []) pane.write(chunk);
     } catch (err) {
         pane.term.write(`\x1b[31mivpterm: could not start shell: ${err}\x1b[0m\r\n`);
@@ -279,11 +288,16 @@ function focusPane(pane: Tab | undefined): void {
     setTimeout(() => current === group && group.focus === pane && pane.term.focus(), 80);
 }
 
-function closePane(pane: Tab | undefined): void {
+/**
+ * Removes a pane. "kill" ends its session (Close Pane, Close Tab), "detach" leaves
+ * it running in the background, "gone" is for a session that already ended.
+ */
+function closePane(pane: Tab | undefined, how: "kill" | "detach" | "gone" = "kill"): void {
     const group = pane && groupOf(pane);
     if (!pane || !group) return;
     const idx = group.panes.indexOf(pane);
-    if (pane.id) void API.Close(pane.id);
+    if (pane.id && how === "kill") void API.Close(pane.id);
+    if (pane.id && how === "detach") void API.Detach(pane.id);
     pane.dispose();
     group.panes.splice(idx, 1);
     if (group.panes.length === 0) return removeTab(group);
@@ -386,6 +400,7 @@ function tabMenu(group: TabGroup, x: number, y: number): void {
         {label: "Move Tab Right", disabled: i >= tabs.length - 1, run: () => moveTab(group, 1)},
         "-",
         ...(group.panes.length > 1 ? [{label: "Close Pane", shortcut: KEYS.closePane, run: () => closePane(focus)}] : []),
+        {label: "Detach Tab (Keep Running)", run: () => [...group.panes].forEach((p) => closePane(p, "detach"))},
         {label: "Close Other Tabs", disabled: tabs.length < 2, run: () => closeOtherTabs(group)},
         {label: group.panes.length > 1 ? `Close Tab (${group.panes.length} panes)` : "Close Tab", shortcut: KEYS.closeTab, danger: true, run: () => closeTab(group)},
     ], refocus);
@@ -407,6 +422,7 @@ function paneMenu(pane: Tab, x: number, y: number): void {
         {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(pane.id)},
         {label: "Colours…", run: () => openColors(pane)},
         "-",
+        {label: "Detach (Keep Running)", hint: "Hide it from this window; it keeps running. Get it back from the sidebar or with `ivpterm a`.", run: () => closePane(pane, "detach")},
         {label: group.panes.length > 1 ? "Close Pane" : "Close Tab", shortcut: KEYS.closePane, danger: true, run: () => closePane(pane)},
     ], refocus);
 }
@@ -432,6 +448,7 @@ function label(s?: SessionInfo): string {
 
 const closeIcon = `<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
 const paletteIcon = `<svg viewBox="0 0 16 16"><path d="M8 2.5a5.5 5.5 0 1 0 0 11c.8 0 1.2-.5 1.2-1.1 0-.7-.6-1-.6-1.6 0-.6.5-1 1.1-1h1.4a2.4 2.4 0 0 0 2.4-2.4C13.5 4.8 11.1 2.5 8 2.5z"/><circle cx="5.3" cy="7" r=".6"/><circle cx="7.6" cy="5" r=".6"/><circle cx="10.4" cy="5.6" r=".6"/></svg>`;
+const detachIcon = `<svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L8 8M11.5 9v3.5a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1H7"/></svg>`;
 const pencilIcon = `<svg viewBox="0 0 16 16"><path d="M10.5 3.5l2 2L6 12H4v-2z"/></svg>`;
 
 function iconButton(icon: string, title: string, onClick: () => void): HTMLButtonElement {
@@ -477,9 +494,14 @@ function render(): void {
     listLocal.replaceChildren(...allPanes().map((p) => sessionItem(p.id, p)));
 
     // Sidebar: every other window
-    const remote = sessions.filter((s) => s.window !== windowName);
+    const remote = sessions.filter((s) => s.window && s.window !== windowName);
     groupRemote.hidden = remote.length === 0;
     listRemote.replaceChildren(...remote.map((s) => sessionItem(s.id)));
+
+    // Sidebar: running but shown in no window
+    const background = sessions.filter((s) => !s.window && s.running);
+    groupBg.hidden = background.length === 0;
+    listBg.replaceChildren(...background.map((s) => sessionItem(s.id, undefined, true)));
 
     const n = sessions.length;
     $("session-count").textContent = `${n} session${n === 1 ? "" : "s"}`;
@@ -487,7 +509,7 @@ function render(): void {
     void Window.SetTitle(active ? `${label(info(active.id))} — ivpterm` : "ivpterm");
 }
 
-function sessionItem(id: string, tab?: Tab): HTMLLIElement {
+function sessionItem(id: string, tab?: Tab, background = false): HTMLLIElement {
     const s = info(id);
     const li = document.createElement("li");
     li.className = "session";
@@ -500,6 +522,10 @@ function sessionItem(id: string, tab?: Tab): HTMLLIElement {
     const title = li.querySelector<HTMLElement>(".title")!;
     const meta = li.querySelector<HTMLElement>(".meta")!;
     meta.textContent = s?.cwd ? `\u200e${shortPath(s.cwd)}` : "";
+    if (s?.clients?.includes("cli")) {
+        li.classList.add("remote-client");
+        li.title = "Also attached from a terminal (ivpterm a)";
+    }
     meta.title = s?.cwd ?? "";
 
     if (renaming === id) {
@@ -522,7 +548,9 @@ function sessionItem(id: string, tab?: Tab): HTMLLIElement {
     actions.className = "actions";
     actions.appendChild(iconButton(pencilIcon, "Rename", () => startRename(id)));
     if (tab) actions.appendChild(iconButton(paletteIcon, "Colours", () => openColors(tab)));
-    if (tab) actions.appendChild(iconButton(closeIcon, "Close", () => closePane(tab)));
+    if (tab) actions.appendChild(iconButton(detachIcon, "Detach (keep running)", () => closePane(tab, "detach")));
+    if (tab) actions.appendChild(iconButton(closeIcon, "Close session", () => closePane(tab)));
+    if (background) actions.appendChild(iconButton(closeIcon, "Close session", () => void API.Close(id)));
     li.appendChild(actions);
     li.ondblclick = () => startRename(id);
     if (tab) {
@@ -532,7 +560,11 @@ function sessionItem(id: string, tab?: Tab): HTMLLIElement {
             paneMenu(tab, e.clientX, e.clientY);
         };
     }
-    li.onclick = () => (tab ? focusPane(tab) : void API.Focus(id));
+    li.onclick = () => {
+        if (tab) focusPane(tab);
+        else if (background && s) void newTab("", s);
+        else void API.Focus(id);
+    };
     return li;
 }
 
@@ -714,6 +746,7 @@ function openColors(target: Tab | null | undefined): void {
 
     const set = (patch: Partial<Tab["colors"]>) => {
         pane.colors = {...pane.colors, ...patch};
+        if (pane.id) void API.SetColors(pane.id, pane.colors.fg, pane.colors.bg);
         applyPaneLook(pane);
         draw();
         render();
@@ -938,6 +971,7 @@ const actions: Record<string, () => unknown> = {
     "duplicate-tab": () => newTab(active ? info(active.id)?.cwd ?? "" : ""),
     "close-tab": () => closeTab(current),
     "close-pane": () => closePane(active ?? undefined),
+    "detach-pane": () => closePane(active ?? undefined, "detach"),
     "split-vertical": () => split("v"),
     "split-horizontal": () => split("h"),
     "expand": () => expand(current),
@@ -1000,7 +1034,8 @@ async function boot(): Promise<void> {
         const {id, code} = e.data as ExitEvent;
         const tab = findPane(id);
         if (!tab) return;
-        if (code === 0) closePane(tab);
+        // 0: the shell exited normally; -1: the session was closed elsewhere (e.g. `ivpterm kill`).
+        if (code === 0 || code === -1) closePane(tab, "gone");
         else tab.markExited();
     });
 
@@ -1039,7 +1074,12 @@ async function boot(): Promise<void> {
     new ResizeObserver(() => current?.panes.forEach((p) => p.refit())).observe(terminalsEl);
 
     sessions = ((await API.List()) ?? []) as SessionInfo[];
-    await newTab();
+    // Sessions still running from before (the app was quit or its windows closed):
+    // show them again as tabs. Otherwise start a fresh shell.
+    const running = ((await API.ClaimRunning(windowName)) ?? []) as SessionInfo[];
+    if (running.length === 0) await newTab();
+    for (const s of running) await newTab("", s);
+    if (running.length > 0) activate(tabs[0]);
 }
 
 void boot();

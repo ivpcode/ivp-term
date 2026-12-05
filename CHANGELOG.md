@@ -6,6 +6,30 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
+### Added
+- **Persistent sessions**: shells now run in a small background daemon (`ivpterm daemon`,
+  started on demand) instead of inside the app. Quitting the app or closing a window
+  leaves them running; reopening the app shows them again as tabs, with their recent
+  output (1 MiB per session) replayed. Their names and colours are kept too.
+- **`ivpt` command** to use the same sessions from any terminal, SSH included:
+  `ivpt ls`, `ivpt a [session]`, `ivpt new [name]`, `ivpt kill`, `ivpt rename`,
+  `ivpt kill-server`. `Ctrl-\` detaches. On macOS, Help ▸ *Install Command Line Tool…*
+  links it into `/usr/local/bin`; the `.deb` installs it.
+- **Detach (Keep Running)** in the Shell menu, the tab menu and the terminal menu: hides a
+  session without ending it.
+- Sidebar group **Running in background** lists sessions no window shows; click one to
+  open it in a tab. Sessions attached from a terminal are marked with a ring.
+
+### Changed
+- Closing a tab or pane still ends its shell; closing a window or quitting detaches.
+- Windows: sessions still end with the app (no daemon there yet).
+
+### Fixed
+- A shell that exited was not always noticed (the PTY's other end stayed open).
+
+
 ## [0.1.9] - 2026-12-05
 
 ### Changed

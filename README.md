@@ -22,6 +22,11 @@ looks good doing it, and runs the same on macOS, Windows and Linux.
 
 ## Features
 
+- ♾️ **Sessions that keep running** — quit the app and your shells stay alive; reopen it
+  and they come back as tabs, history included. Close a tab to end its shell, or
+  **Detach** it to leave it running in the background. A simpler tmux, built in.
+- 🔌 **Attach over SSH** — the `ivpt` command lists, attaches to and starts the same
+  sessions from any terminal: `ivpt ls`, `ivpt a 2`, `Ctrl-\` to detach.
 - 🗂 **Session sidebar** — collapsible and resizable. It lists every shell in every window
   with its live title, working directory and status (running, background output, bell, exited).
   Click a session in another window to jump straight to it.
@@ -55,6 +60,32 @@ Grab the latest build from the **[Releases page](https://github.com/ivpcode/ivp-
 | macOS 12+ (Apple Silicon & Intel) | `ivpterm-<ver>-macos-universal.dmg` | Drag to Applications. The build is ad-hoc signed: on first launch right-click → **Open**. |
 | Windows 10/11 | `ivpterm-<ver>-windows-amd64-setup.exe` | Installs WebView2 if missing. |
 | Ubuntu 24.04+ / Debian 13+ | `ivpterm_<ver>_amd64.deb` | `sudo apt install ./ivpterm_<ver>_amd64.deb` |
+
+## Sessions over SSH
+
+ivpterm's shells live in a small background daemon, not in the app window. Any
+terminal on the same machine, including an SSH login, can attach to them:
+
+```bash
+ivpt ls            # list sessions: in the app, attached, or detached
+ivpt a             # attach (one session: straight in; several: pick from a list)
+ivpt a 2           # attach to Term-2 (by number, Term-N or name)
+ivpt new work      # start a session called "work" and attach
+ivpt rename 2 api  # rename a session
+ivpt kill work     # end a session and its programs
+ivpt kill-server   # end every session and stop the daemon
+```
+
+Press `Ctrl-\` to detach: the session keeps running. A session can be shown in the
+app and in an SSH terminal at the same time; the size follows whoever typed last.
+
+- **macOS**: Help ▸ *Install Command Line Tool…* links `ivpt` into `/usr/local/bin`
+  (or run `/Applications/ivpterm.app/Contents/MacOS/ivpterm` directly).
+- **Linux**: the `.deb` installs `ivpt` for you.
+- **Windows**: sessions end when the app quits; `ivpt` is not available yet.
+
+After an update the old daemon keeps running your sessions; it is replaced once you
+close them all (or run `ivpt kill-server`).
 
 ## Keyboard shortcuts
 
@@ -113,10 +144,14 @@ wails3 package      # .app on macOS, NSIS .exe on Windows, .deb on Linux
 Go (Wails v3)                                   Webview (per window)
  App ── native menu, windows                     xterm.js tabs
   └─ TerminalService ◄── bindings / events ──►   sidebar, tab bar, find
-       └─ session.Manager ── go-pty ── your shell
+       │ unix socket
+ ivpterm daemon ── session.Manager ── go-pty ── your shell
+       ▲ unix socket
+ ivpt a (any terminal, SSH)
 ```
 
-The Go side owns the PTYs and streams their output to the windows as events. The
+The daemon owns the PTYs and keeps them running when no client is attached; the app
+and the `ivpt` command attach to them and stream their output. The
 frontend is plain TypeScript and xterm.js, with no UI framework. The full design,
 including the event contract, menu map and roadmap, is in **[docs/SPEC.md](docs/SPEC.md)**.
 
@@ -124,6 +159,9 @@ including the event contract, menu map and roadmap, is in **[docs/SPEC.md](docs/
 .
 ├── main.go, app.go           # entry point, windows, menu
 ├── terminalservice.go        # API bound to the frontend
+├── cli*.go                   # the ivpt command (ls, a, new, kill…)
+├── internal/daemon/          # session daemon, client, socket
+├── internal/ipc/             # wire protocol
 ├── internal/session/         # PTY lifecycle & session registry
 ├── frontend/src/             # TypeScript UI (xterm.js)
 ├── build/                    # per-platform packaging (Wails)
@@ -145,7 +183,7 @@ the Windows installer and the `.deb`, then publishes them with SHA-256 checksums
 
 ## Roadmap
 
-Session restore and shell integration → SSH profiles.
+Shell integration → SSH profiles → mobile client.
 See [docs/SPEC.md § Roadmap](docs/SPEC.md#9-roadmap).
 
 ## Contributing

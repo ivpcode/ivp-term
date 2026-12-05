@@ -88,9 +88,9 @@ func (a *App) NewWindow() *application.WebviewWindow {
 		},
 	})
 
-	// A closing window takes its shells with it.
+	// A closing window detaches its sessions: they keep running in the daemon.
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
-		a.terminal.sessions.CloseWindow(name)
+		a.terminal.DetachWindow(name)
 	})
 	return w
 }
@@ -158,6 +158,7 @@ func (a *App) buildMenu() *application.Menu {
 	shell.AddSeparator()
 	shell.Add("Rename Tab…").SetAccelerator(key("R")).OnClick(a.action("rename-tab"))
 	shell.AddSeparator()
+	shell.Add("Detach (Keep Running)").OnClick(a.action("detach-pane"))
 	shell.Add("Close Pane").SetAccelerator(key("W")).OnClick(a.action("close-pane"))
 	shell.Add("Close Tab").SetAccelerator(closeTabKey).OnClick(a.action("close-tab"))
 	closeWin := shell.Add("Close Window").OnClick(func(*application.Context) {
@@ -225,6 +226,10 @@ func (a *App) buildMenu() *application.Menu {
 	help := menu.AddSubmenu("Help")
 	help.Add("ivpterm on GitHub").OnClick(func(*application.Context) { _ = a.wails.Browser.OpenURL(repoURL) })
 	help.Add("Report an Issue…").OnClick(func(*application.Context) { _ = a.wails.Browser.OpenURL(repoURL + "/issues/new") })
+	if isMac {
+		help.AddSeparator()
+		help.Add("Install Command Line Tool…").OnClick(func(*application.Context) { go a.installCLI() })
+	}
 	if !isMac {
 		help.AddSeparator()
 		help.Add("About ivpterm").OnClick(func(*application.Context) { a.wails.Menu.ShowAbout() })

@@ -25,6 +25,22 @@ type Info struct {
 	Running   bool      `json:"running"`
 	ExitCode  int       `json:"exitCode"`
 	CreatedAt time.Time `json:"createdAt"`
+	Colors    Colors    `json:"colors"`  // per-session overrides of the Settings colours
+	Clients   []string  `json:"clients"` // attached clients ("gui", "cli"), filled in by the daemon
+}
+
+// Colors are a session's own font and background colours; "" means the default.
+type Colors struct {
+	Fg string `json:"fg"`
+	Bg string `json:"bg"`
+}
+
+// Label is the name shown to the user: the custom name, else Term-N.
+func (i Info) Label() string {
+	if i.Name != "" {
+		return i.Name
+	}
+	return i.Default
 }
 
 // Options configures a new session.
@@ -123,6 +139,11 @@ func (m *Manager) Create(opts Options) (Info, error) {
 	if err := cmd.Start(); err != nil {
 		_ = p.Close()
 		return Info{}, fmt.Errorf("start %s: %w", shell, err)
+	}
+	// The child has its own copy of the slave side. Keeping ours open would stop
+	// the master from ever reporting EOF, so a shell that exits would go unnoticed.
+	if u, ok := p.(pty.UnixPty); ok {
+		_ = u.Slave().Close()
 	}
 
 	m.mu.Lock()
@@ -270,6 +291,28 @@ func (m *Manager) SetCwd(id, cwd string) error {
 // Rename sets a user-defined name for the session ("" clears it).
 func (m *Manager) Rename(id, name string) error {
 	return m.update(id, func(i *Info) { i.Name = name })
+}
+
+// SetColors stores the session's own font and background colours.
+func (m *Manager) SetColors(id string, c Colors) error {
+	return m.update(id, func(i *Info) { i.Colors = c })
+}
+
+// Find resolves an id, a name, a Term-N default name or just its number.
+func (m *Manager) Find(key string) (Info, error) {
+	list := m.List()
+	for _, match := range []func(Info) bool{
+		func(i Info) bool { return i.ID == key },
+		func(i Info) bool { return i.Name == key },
+		func(i Info) bool { return i.Default == key || i.Default == "Term-"+key },
+	} {
+		for _, i := range list {
+			if match(i) {
+				return i, nil
+			}
+		}
+	}
+	return Info{}, ErrNotFound
 }
 
 // Get returns a single session.

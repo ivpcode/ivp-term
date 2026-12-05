@@ -19,6 +19,9 @@ release: "1"
 contents:
   - src: "./bin/ivpterm"
     dst: "/usr/local/bin/ivpterm"
+  - src: "/usr/local/bin/ivpterm"
+    dst: "/usr/local/bin/ivpt"
+    type: symlink
   - src: "./build/appicon.png"
     dst: "/usr/share/icons/hicolor/128x128/apps/ivpterm.png"
   - src: "./build/linux/ivpterm.desktop"

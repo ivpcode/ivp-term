@@ -11,6 +11,8 @@ export interface SessionInfo {
     running: boolean;
     exitCode: number;
     createdAt: string;
+    colors: {fg: string; bg: string};
+    clients: string[]; // "gui" (the app) or "cli" (a terminal, e.g. over SSH)
 }
 
 export interface DataEvent { id: string; data: string }

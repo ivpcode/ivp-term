@@ -273,3 +273,5 @@ html.crt .term::before {
 .swatch.custom { display: grid; place-items: center; background: conic-gradient(#ff6b7a, #ffe66b, #33ff66, #7fd8ff, #d7a6ff, #ff6b7a); }
 .swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .session-preview { font-size: 13px; }
+.session.remote-client .dot { box-shadow: 0 0 0 3px rgba(122,162,255,.3); }
+#group-bg .session .title { color: var(--fg-dim); }
