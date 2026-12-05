@@ -40,11 +40,12 @@ looks good doing it, and runs the same on macOS, Windows and Linux.
 - ✏️ **Rename any session** from the sidebar (default names: Term-1, Term-2, …). Below each name you always see the folder the shell is in right now.
 - 🪟 **Windows and tabs** — new window, new tab, duplicate tab (same cwd), rename, close,
   ⌘1…⌘9, next/previous tab.
-- ◫ **Split view** — put existing tabs side by side (vertical) or stacked (horizontal),
-  no extra shells. The first split picks the direction and the next ones follow it; drag the
-  dividers to resize; **Expand** puts every tab back where it was.
+- ◫ **Arrange terminals** — put any terminal in a column on the right of everything you see
+  (vertical) or in a row below it (horizontal), and mix the two freely. No extra shells:
+  right-click a tab to bring it in, drag the dividers to resize, **Expand (Restore)** gives
+  every terminal its tab back.
 - 🎨 **Per-session colours** — give any terminal its own font and background colour (presets or any colour) on top of the Settings defaults: right-click ▸ Colours…, the ⋯ menu in the sidebar, or View ▸ Session Colours….
-- 🖱️ **Right-click menus** on tabs (split, duplicate, rename, move, close others…) and inside the terminal (copy, paste, clear, split, find).
+- 🖱️ **Right-click menus** on tabs (arrange, restore, close), sidebar entries and inside the terminal (copy, paste, clear, arrange, find).
 - 🍔 **A complete native menu bar** — Shell, Edit, View, Window, Help, with platform-correct
   shortcuts (⌘ on macOS, Ctrl+Shift on Windows/Linux, so `^C` stays yours).
 - ⚡ **xterm.js** with WebGL rendering, true colour, Unicode 11, clickable links,
@@ -111,9 +112,9 @@ the same machine, both share the same sessions.
 | New window | ⌘N | Ctrl+Shift+N |
 | New tab | ⌘T | Ctrl+Shift+T |
 | Duplicate tab | ⇧⌘T | Ctrl+Shift+D |
-| Split vertically (side by side) | ⌘D | Ctrl+Shift+E |
-| Split horizontally (stacked) | ⇧⌘D | Ctrl+Shift+O |
-| Expand (undo the split) | ⇧⌘X | Ctrl+Shift+X |
+| Arrange vertically (column on the right) | ⌘D | Ctrl+Shift+E |
+| Arrange horizontally (row at the bottom) | ⇧⌘D | Ctrl+Shift+O |
+| Expand (restore separate tabs) | ⇧⌘X | Ctrl+Shift+X |
 | Next / previous pane | ⌘] / ⌘[ | Ctrl+Shift+PgDn / Ctrl+Shift+PgUp |
 | Close pane | ⌘W | Ctrl+Shift+W |
 | Close tab (all its panes) | ⌥⌘W | Ctrl+Shift+Alt+W |

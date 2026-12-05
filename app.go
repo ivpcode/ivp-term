@@ -134,7 +134,7 @@ func (a *App) buildMenu() *application.Menu {
 		menu.AddRole(application.AppMenu)
 	}
 
-	// Splits follow iTerm on macOS (⌘D / ⌘⇧D) and Terminator elsewhere.
+	// Arrange shortcuts follow iTerm on macOS (⌘D / ⌘⇧D) and Terminator elsewhere.
 	// Shift+[ is "{" on most layouts, so GTK never matches it: use PageUp/Down there.
 	dupKey, splitV, splitH, closeTabKey := "Ctrl+Shift+D", "Ctrl+Shift+E", "Ctrl+Shift+O", "Ctrl+Shift+Alt+W"
 	nextPane, prevPane, expandKey := "Ctrl+Shift+Page Down", "Ctrl+Shift+Page Up", "Ctrl+Shift+X"
@@ -150,11 +150,11 @@ func (a *App) buildMenu() *application.Menu {
 	shell.Add("New Tab").SetAccelerator(key("T")).OnClick(a.action("new-tab"))
 	shell.Add("Duplicate Tab").SetAccelerator(dupKey).OnClick(a.action("duplicate-tab"))
 	shell.AddSeparator()
-	// A split moves the next tab beside the current one; the first split fixes the
-	// direction and Expand puts every pane back into its own tab.
-	shell.Add("Split Vertically").SetAccelerator(splitV).OnClick(a.action("split-vertical"))
-	shell.Add("Split Horizontally").SetAccelerator(splitH).OnClick(a.action("split-horizontal"))
-	shell.Add("Expand").SetAccelerator(expandKey).OnClick(a.action("expand"))
+	// Arrange puts the focused terminal in a column on the right of (or a row below)
+	// everything the tab shows; Expand (Restore) gives each terminal its own tab again.
+	shell.Add("Arrange Vertically").SetAccelerator(splitV).OnClick(a.action("split-vertical"))
+	shell.Add("Arrange Horizontally").SetAccelerator(splitH).OnClick(a.action("split-horizontal"))
+	shell.Add("Expand (Restore)").SetAccelerator(expandKey).OnClick(a.action("expand"))
 	shell.AddSeparator()
 	shell.Add("Rename Tab…").SetAccelerator(key("R")).OnClick(a.action("rename-tab"))
 	shell.AddSeparator()

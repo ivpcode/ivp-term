@@ -152,17 +152,25 @@ the app and can be reached over SSH.
 - **New Window** opens a fresh window with one tab in `$HOME`.
 - **New Tab** opens a tab in `$HOME`; **Duplicate Tab** opens one in the current tab's cwd.
 - Closing the last tab closes the window. Closing a window kills its shells.
-- **Split panes.** A split never starts a new shell: it puts an **existing tab** beside the
-  current one. **Split Vertically** places it side by side, **Split Horizontally** stacks it.
-  From the menu bar or the shortcut the next tab is brought in (the previous one if the
-  current tab is the last); from another tab's right-click menu, *that* tab is brought in
-  ("Split Vertically with Term-3"). The first split fixes the current tab's direction and
-  every later split follows it; the other command is greyed out. **Expand** (⇧⌘X /
-  Ctrl+Shift+X) undoes it: every pane goes back to its own tab, in the order the tabs had
-  before. *Move to New Tab* (terminal menu) takes out a single pane. Panes start equal and
-  the dividers can be dragged. Close Pane closes the focused pane (and the tab with its last
-  pane); Close Tab closes every pane of the tab. Unfocused panes are slightly dimmed; the
-  tab shows the pane count (◫ row, ☰ column).
+- **Arranging terminals.** A tab shows one terminal or several, laid out as a tree: each
+  node puts its children side by side or one above the other, with draggable dividers.
+  Arranging never starts a new shell. The rule is always the same:
+  1. take terminal F out of wherever it is (a node left with one child collapses);
+  2. everything the current tab shows stays as it is, as one block R;
+  3. **Arrange Vertically** makes `[R | F]`: F is a full-height column on the right;
+     **Arrange Horizontally** makes `[R / F]`: F is a full-width row at the bottom.
+  Each side gets room in proportion to the terminals it holds. F is the focused terminal
+  (menu bar, shortcut, terminal menu), the terminal of a sidebar entry, or a whole other tab
+  from that tab's right-click menu (it comes in with its own layout). A terminal alone in the
+  current tab brings in the next tab (the previous one if it is the last).
+  - 1 terminal: nothing to arrange (greyed out).
+  - 2 (A, B): `A | B` or `A / B`.
+  - 3 (A | B, then C below): `[A | B] / C`; then arranging A vertically gives `[B / C] | A`.
+  - n: the same rule, one level at a time.
+  **Expand (Restore)** (⇧⌘X / Ctrl+Shift+X) gives every terminal of the tab its own tab
+  again, in the order they were opened. *Move to New Tab* (terminal menu) takes out one.
+  Close Pane closes the focused terminal; Close Tab closes all of them. Unfocused terminals
+  are slightly dimmed; the tab shows how many it holds (◫ / ☰ by the outer direction).
 - **Per-session colours.** Each session (pane) can override the Settings font colour and
   background, from the terminal or tab menu (*Colours…*), the palette button on its sidebar
   item, or View ▸ Session Colours…. The panel offers *Default* (follow Settings), the phosphor
@@ -173,11 +181,11 @@ the app and can be reached over SSH.
   live as long as the session (they are not yet restored on relaunch).
 - **Context menus** (right-click, or Ctrl+click on macOS), themed like the app and keyboard
   navigable (↑ ↓ Enter Esc):
-  - *Tab*: Split Vertically / Horizontally with this tab (the direction the current tab is
-    locked to stays enabled, the other is greyed out), Expand, New Tab, Duplicate Tab, Rename…, Move Tab Left / Right,
-    Close Pane (with several panes), Close Other Tabs, Close Tab.
-  - *Terminal*: Copy (when there is a selection), Paste, Select All, Clear Buffer, the split
-    items, Expand, Move to New Tab, Find…, Rename…, Colours…, Close Pane.
+  - *Tab*: the names of its sessions, Arrange Vertically, Arrange Horizontally, Expand
+    (Restore), Close. Right-clicking a tab does not switch to it, so it is arranged next
+    to what you are looking at.
+  - *Terminal*: Copy (when there is a selection), Paste, Select All, Clear Buffer, the
+    arrange items, Move to New Tab, Find…, Rename…, Colours…, Detach, Close Pane.
 - On macOS, closing the last window keeps the app running (like Terminal.app);
   clicking the Dock icon opens a new window. On Windows/Linux the app exits.
 - Shells get a UTF-8 locale: when `LANG`/`LC_*` are missing (always the case for an app
@@ -213,7 +221,7 @@ The left sidebar is the heart of ivpterm.
 - **Actions**: click = select; double-click = rename inline (Enter saves, Esc cancels,
   empty restores the automatic name). Everything else is in one menu, opened by the ⋯
   button that appears on hover (it floats over the row, so the name keeps the full width)
-  or by right-clicking: Show, Rename, Colours, Split with…, Detach (Keep Running), Close.
+  or by right-clicking: Show, Rename, Colours, Arrange Vertically / Horizontally, Detach (Keep Running), Close.
 - **Display name**: the user-given name, else the default **`Term-N`**: the lowest
   number not used by a live session (close Term-2, open a tab: it is Term-2 again).
   Renaming to an empty name restores the default. The current folder is always shown
@@ -237,9 +245,9 @@ Shortcuts use **⌘** on macOS and **Ctrl+Shift** on Windows/Linux, because plai
 | **Shell** | New Window | ⌘N | Ctrl+Shift+N |
 | | New Tab | ⌘T | Ctrl+Shift+T |
 | | Duplicate Tab | ⇧⌘T | Ctrl+Shift+D |
-| | Split Vertically | ⌘D | Ctrl+Shift+E |
-| | Split Horizontally | ⇧⌘D | Ctrl+Shift+O |
-| | Expand | ⇧⌘X | Ctrl+Shift+X |
+| | Arrange Vertically | ⌘D | Ctrl+Shift+E |
+| | Arrange Horizontally | ⇧⌘D | Ctrl+Shift+O |
+| | Expand (Restore) | ⇧⌘X | Ctrl+Shift+X |
 | | Rename Tab… | ⌘R | Ctrl+Shift+R |
 | | Close Pane | ⌘W | Ctrl+Shift+W |
 | | Close Tab | ⌥⌘W | Ctrl+Shift+Alt+W |

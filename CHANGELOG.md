@@ -6,6 +6,18 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+### Changed
+- **Split is now Arrange**: Arrange Vertically puts a terminal in a full-height column on
+  the right of *everything* the tab shows, Arrange Horizontally in a full-width row at the
+  bottom. Layouts are a tree, so the two can be mixed (e.g. two terminals side by side with
+  a third below both); the one-direction-per-tab lock is gone.
+- The tab menu is down to the essentials: the tab's sessions, Arrange Vertically,
+  Arrange Horizontally, Expand (Restore), Close. Right-clicking a tab no longer switches to
+  it, so it is arranged next to what you are looking at.
+- Expand (Restore) gives the terminals back their tabs in the order they were opened.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

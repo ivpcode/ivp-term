@@ -143,14 +143,15 @@ button { font: inherit; color: inherit; }
 .icon-btn.small svg { width: 10px; height: 10px; }
 
 .terminals { flex: 1; position: relative; min-height: 0; }
-/* A tab is a group of panes: a row when split vertically, a column when split horizontally. */
+/* A tab holds a tree of panes: .split.v lays its children out in a row, .split.h in a column. */
 .tabgroup { position: absolute; inset: 0; display: flex; visibility: hidden; }
 .tabgroup.active { visibility: visible; }
-.tabgroup.h { flex-direction: column; }
+.split { display: flex; min-width: 0; min-height: 0; }
+.split.h { flex-direction: column; }
 .term { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; padding: 6px 0 0 10px; background: var(--bg); }
 .tabgroup.multi .term:not(:focus-within) .xterm-screen { opacity: .72; }
 .divider { flex: 0 0 5px; background: var(--border); cursor: col-resize; position: relative; z-index: 6; }
-.tabgroup.h .divider { cursor: row-resize; }
+.split.h > .divider { cursor: row-resize; }
 .divider:hover, .divider.dragging { background: var(--accent); }
 body.resizing-v, body.resizing-v * { cursor: col-resize !important; user-select: none; }
 body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select: none; }
