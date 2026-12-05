@@ -195,7 +195,7 @@ the app and can be reached over SSH.
   - *Tab*: its name, Split Vertically, Split Horizontally, Split to the Left, Split Above,
     Move to the Other Section, Merge Section, Merge All (Restore), Maximize/Restore Section,
     Equalize Sizes, Rename…, Colours…, Duplicate, Detach (Keep Running), Close Others,
-    Close. Right-clicking a tab does not switch to it. Double-click renames in place,
+    Close. Opened by right-click or by the tab's ⋯ button; it does not switch to the tab. Double-click renames in place,
     middle-click closes, `+` opens a tab in that section.
   - *Terminal*: Copy (when there is a selection), Paste, Select All, Clear Buffer, the
     split items, Find…, Rename…, Colours…, Detach, Close.

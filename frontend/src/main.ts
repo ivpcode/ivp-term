@@ -758,18 +758,24 @@ function tabItem(sec: Section, pane: Tab, index: number): HTMLElement {
         document.querySelectorAll(".strip.drop").forEach((x) => x.classList.remove("drop"));
     };
     el.title = [label(s), where(s)].filter(Boolean).join(" — ");
-    el.innerHTML = `<span class="label"></span>${index < 9 ? `<span class="index">${isMac ? "⌘" : "Alt+"}${index + 1}</span>` : ""}<button class="icon-btn small close" title="Close (${KEYS.closePane})">${closeIcon}</button>`;
+    el.innerHTML = `<span class="label"></span>${index < 9 ? `<span class="index">${isMac ? "⌘" : "Alt+"}${index + 1}</span>` : ""}<button class="icon-btn small more" title="More…">${moreIcon}</button><button class="icon-btn small close" title="Close (${KEYS.closePane})">${closeIcon}</button>`;
+    const more = el.querySelector<HTMLButtonElement>(".more")!;
+    more.onclick = (e) => {
+        e.stopPropagation();
+        const r = more.getBoundingClientRect();
+        tabMenu(pane, r.left, r.bottom + 2);
+    };
     const lbl = el.querySelector<HTMLElement>(".label")!;
     if (renaming === pane.id && renameIn === "tab") lbl.appendChild(renameInput(pane.id));
     else lbl.textContent = label(s);
     el.onmousedown = (e) => {
-        if (e.button === 2 || (e.target as Element).closest(".close, input")) return; // right-click: menu only
+        if (e.button === 2 || (e.target as Element).closest(".close, .more, input")) return; // right-click: menu only
         if (e.button === 1) {
             e.preventDefault();
             closePane(pane);
         } else show(pane);
     };
-    el.ondblclick = (e) => !(e.target as Element).closest(".close, input") && startRename(pane.id, "tab");
+    el.ondblclick = (e) => !(e.target as Element).closest(".close, .more, input") && startRename(pane.id, "tab");
     el.oncontextmenu = (e) => {
         e.preventDefault();
         e.stopPropagation();

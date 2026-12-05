@@ -6,6 +6,12 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-05
+
+### Added
+- A ⋯ button on every tab at the top (shown on hover and on the active tab) opens the
+  tab's context menu, as in the sidebar; right-click still works.
+
 ## [0.8.0] - 2026-12-05
 
 ### Added
