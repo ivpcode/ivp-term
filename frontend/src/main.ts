@@ -5,6 +5,7 @@ import {Clipboard, Events as WailsEvents, System, Window} from "@wailsio/runtime
 import {TerminalService as API} from "../bindings/github.com/ivpcode/ivp-term";
 import {Tab} from "./tab";
 import {closeMenu, showMenu, type MenuItem} from "./contextmenu";
+import {setupReconnect} from "./reconnect";
 import {DEFAULT_FONT_SIZE, PREFS_KEY, defaults, loadPrefs, savePrefs} from "./prefs";
 import {FONTS, PHOSPHORS, SCHEMES, SESSION_BG, SESSION_FG, applyUi, fontStack, getScheme, luminance, monochrome, type Scheme} from "./theme";
 import type {TabLook} from "./tab";
@@ -69,6 +70,8 @@ interface Split {
 type Node = Section | Split;
 
 const MAX_SECTIONS = 4;
+// Types the ssh command again when a connection to an `ivpt a` session drops.
+const reconnect = setupReconnect((pane, data) => pane.id && void API.Write(pane.id, data));
 let dragging: Tab | null = null; // a tab being dragged to another strip
 
 let current: Section = newSection(); // the section with the focus
@@ -250,6 +253,7 @@ async function addPane(sec: Section, cwd: string, existing?: SessionInfo): Promi
     const pane: Tab = new Tab(sec.body, look(), isMac, {
         onInput: (d) => {
             if (pane.exited) return closePane(pane, "gone");
+            reconnect.typed(pane);
             if (pane.id) void API.Write(pane.id, d);
         },
         onResize: (c, r) => pane.id && void API.Resize(pane.id, c, r),
@@ -269,6 +273,7 @@ async function addPane(sec: Section, cwd: string, existing?: SessionInfo): Promi
                 render();
             }
         },
+        onIvpt: (event, session, path) => reconnect.ivpt(pane, event, session, path),
         onFocus: () => {
             // Look the section up: splits and merges move tabs between sections.
             if (active !== pane) show(pane, false);
@@ -488,6 +493,7 @@ function closePane(pane: Tab | null | undefined, how: "kill" | "detach" | "gone"
     if (pane.id && how === "detach") void API.Detach(pane.id);
     const i = sec.tabs.indexOf(pane);
     sec.tabs.splice(i, 1);
+    reconnect.forget(pane);
     pane.dispose();
     if (sec.active === pane) sec.active = sec.tabs[i] ?? sec.tabs[i - 1] ?? null;
     if (allPanes().length === 0) {
@@ -570,6 +576,11 @@ function sectionItems(sec: Section): MenuItem[] {
     ];
 }
 
+function reconnectItems(pane: Tab): MenuItem[] {
+    const item = reconnect.menuItem(pane);
+    return item ? [item, "-"] : [];
+}
+
 const refocus = () => !colorsEl && active?.term.focus();
 
 const detachHint = "Hide it from this window; it keeps running. Get it back from the sidebar or with `ivpt a`.";
@@ -585,6 +596,7 @@ function tabMenu(pane: Tab, x: number, y: number): void {
         "-",
         ...sectionItems(sec),
         "-",
+        ...reconnectItems(pane),
         {label: "Rename…", shortcut: pane === active ? KEYS.rename : undefined, run: () => startRename(pane.id)},
         {label: "Colours…", run: () => openColors(pane)},
         {label: "Duplicate", hint: "A new shell in the same folder, in this section", run: () => newTab(info(pane.id)?.cwd ?? "", undefined, sec)},
@@ -607,6 +619,7 @@ function paneMenu(pane: Tab, x: number, y: number): void {
         "-",
         ...splitItems(pane, false),
         "-",
+        ...reconnectItems(pane),
         {label: "Find…", shortcut: KEYS.find, run: openFind},
         {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(pane.id)},
         {label: "Colours…", run: () => openColors(pane)},
@@ -1352,6 +1365,7 @@ async function boot(): Promise<void> {
 
     WailsEvents.On(Events.SessionsChanged, (e) => {
         sessions = (e.data as SessionInfo[]) ?? [];
+        for (const p of allPanes()) if (p.id) reconnect.update(p, info(p.id));
         render();
     });
 

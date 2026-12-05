@@ -18,24 +18,58 @@ func RemoteTarget(args []string) string {
 	name := strings.TrimPrefix(filepath.Base(args[0]), "-")
 	switch name {
 	case "ssh":
-		return sshTarget(args[1:], sshValueFlags)
+		dest, _ := sshTarget(args[1:], sshValueFlags)
+		return dest
 	case "autossh":
-		return sshTarget(args[1:], sshValueFlags+"M")
+		dest, _ := sshTarget(args[1:], sshValueFlags+"M")
+		return dest
 	case "mosh":
-		return sshTarget(args[1:], "p")
+		dest, _ := sshTarget(args[1:], "p")
+		return dest
 	}
 	return ""
 }
 
-func sshTarget(args []string, valueFlags string) string {
+// RemoteCommand is the ssh (or autossh) command line that opened a connection: the
+// program, its options and, last, the destination as typed, without any remote command.
+// The app runs it again, with a remote command of its own, to reconnect. It is nil
+// for anything else (mosh reconnects by itself).
+func RemoteCommand(args []string) []string {
+	if len(args) == 0 {
+		return nil
+	}
+	flags := sshValueFlags
+	switch strings.TrimPrefix(filepath.Base(args[0]), "-") {
+	case "ssh":
+	case "autossh":
+		flags += "M"
+	default:
+		return nil
+	}
+	dest, at := sshTarget(args[1:], flags)
+	if dest == "" {
+		return nil
+	}
+	rest := args[1:]
+	cmd := append([]string{strings.TrimPrefix(args[0], "-")}, rest[:at]...)
+	raw := rest[at]
+	if raw == "--" {
+		raw = rest[at+1]
+	}
+	return append(cmd, raw) // the destination is always last
+}
+
+// sshTarget finds the destination: it returns it with the user (-l) folded in, and
+// its index in args (for "--", the index of "--").
+func sshTarget(args []string, valueFlags string) (string, int) {
 	user := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
 			if i+1 < len(args) {
-				return withUser(args[i+1], user)
+				return withUser(args[i+1], user), i
 			}
-			return ""
+			return "", -1
 		}
 		if strings.HasPrefix(a, "--") { // long option (mosh): --ssh=…, --predict=…
 			continue
@@ -57,9 +91,9 @@ func sshTarget(args []string, valueFlags string) string {
 			}
 			continue
 		}
-		return withUser(a, user)
+		return withUser(a, user), i
 	}
-	return ""
+	return "", -1
 }
 
 func withUser(dest, user string) string {

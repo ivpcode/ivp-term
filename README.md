@@ -97,6 +97,13 @@ app and in an SSH terminal at the same time; the size follows whoever typed last
 After an update the old daemon keeps running your sessions; it is replaced once you
 close them all (or run `ivpt kill-server`).
 
+**Dropped connections come back by themselves.** Run `ivpt a <name>` on a server over
+SSH from the app: if the connection drops, the app notices (ivpt never said it
+detached), shows *Reconnecting in 3s… — Reconnect Now · Cancel* and types the same ssh
+command again with `ivpt a <name>`, retrying with longer pauses. The session on the
+server kept running, so you are back where you were. Any terminal whose ssh ended also
+has *Reconnect to user@host* in its right-click menu. Needs `ivpt` 0.8.0 on the server.
+
 ## Server edition
 
 `ivpt` on its own: persistent sessions and the command line, no desktop app, no GUI

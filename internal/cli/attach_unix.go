@@ -84,7 +84,7 @@ func cliAttach(o attachOpts) int {
 	outMu.Lock()
 	bar.session = label
 	outMu.Unlock()
-	write(fmt.Sprintf("\x1b]2;%s\x07", label) + bar.setup())
+	write(fmt.Sprintf("\x1b]2;%s\x07", label) + announce("attach", label) + bar.setup())
 
 	state, err := term.MakeRaw(int(os.Stdin.Fd()))
 	if err != nil {
@@ -152,16 +152,20 @@ func cliAttach(o attachOpts) int {
 	case <-detached:
 		<-done
 		restore()
+		fmt.Print(announce("detach", label))
 		fmt.Printf("\r\n[detached from %s — `ivpt a %s` to come back]\r\n", label, label)
 		return 0
 	case e := <-done:
 		restore()
 		select {
 		case <-detached:
+			fmt.Print(announce("detach", label))
 			fmt.Printf("\r\n[detached from %s]\r\n", label)
 			return 0
 		default:
 		}
+		// The session ended or the daemon went away: either way, nothing to come back to.
+		fmt.Print(announce("end", label))
 		if e.exited {
 			if e.code < 0 {
 				fmt.Printf("\r\n[%s was closed]\r\n", label)

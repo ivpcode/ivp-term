@@ -1,6 +1,9 @@
 package session
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRemoteTarget(t *testing.T) {
 	cases := map[string][]string{
@@ -33,6 +36,27 @@ func TestRemoteCwd(t *testing.T) {
 	} {
 		if got := RemoteCwd(title); got != want {
 			t.Errorf("RemoteCwd(%q) = %q, want %q", title, got, want)
+		}
+	}
+}
+
+func TestRemoteCommand(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"ssh", "me@box"}, "ssh me@box"},
+		{[]string{"ssh", "-p", "2222", "-i", "k", "me@box", "ivpt", "a", "x"}, "ssh -p 2222 -i k me@box"},
+		{[]string{"-ssh", "-A", "-l", "root", "box", "uptime"}, "ssh -A -l root box"},
+		{[]string{"ssh", "-o", "ServerAliveInterval=5", "--", "box", "ls"}, "ssh -o ServerAliveInterval=5 box"},
+		{[]string{"/usr/bin/autossh", "-M", "0", "box"}, "/usr/bin/autossh -M 0 box"},
+		{[]string{"mosh", "box"}, ""},
+		{[]string{"ssh", "-v"}, ""},
+		{[]string{"vim", "x"}, ""},
+	}
+	for _, c := range cases {
+		if got := strings.Join(RemoteCommand(c.args), " "); got != c.want {
+			t.Errorf("RemoteCommand(%q) = %q, want %q", c.args, got, c.want)
 		}
 	}
 }

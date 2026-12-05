@@ -6,6 +6,21 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
+### Added
+- **Automatic reconnect** when an SSH connection drops while `ivpt a <session>` is
+  attached on the other side: the app shows a bar with a countdown (Reconnect Now,
+  Cancel) and types the same ssh command again (same options, plus `-t` and keepalives)
+  with `ivpt a <session>`, retrying after 3, 5, 10, 20, 30 and 60 s. A detach (`Ctrl-\`)
+  or a session that ended never triggers it, and typing cancels the countdown.
+- *Reconnect to user@host* in the tab and terminal menus of any terminal whose ssh ended.
+- `ivpt a` announces attach / detach / end to the terminal around it (private OSC 7717),
+  and the daemon reports the ssh command line of a connection (`remoteCmd` in `ivpt ls -j`).
+
+### Fixed
+- After a dropped connection the remote status bar and scroll region no longer stay on screen.
+
 ## [0.7.0] - 2026-12-05
 
 ### Changed

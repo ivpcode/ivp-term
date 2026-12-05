@@ -5,6 +5,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,8 +22,9 @@ type Info struct {
 	Name      string    `json:"name"`        // user-assigned name; overrides DefaultName when set
 	Default   string    `json:"defaultName"` // "Term-N": lowest number not in use when created
 	Cwd       string    `json:"cwd"`
-	Remote    string    `json:"remote"`            // "user@host" while ssh/mosh runs in the foreground
-	Command   string    `json:"command,omitempty"` // the command it was started with, "" for a shell
+	Remote    string    `json:"remote"`              // "user@host" while ssh/mosh runs in the foreground
+	RemoteCmd []string  `json:"remoteCmd,omitempty"` // that ssh command line, without a remote command
+	Command   string    `json:"command,omitempty"`   // the command it was started with, "" for a shell
 	Shell     string    `json:"shell"`
 	PID       int       `json:"pid"`
 	Running   bool      `json:"running"`
@@ -103,12 +105,13 @@ func (m *Manager) watchCwd(every time.Duration) {
 					s.info.Cwd = cwd
 					changed = true
 				}
-				remote := ""
+				remote, cmd := "", []string(nil)
 				if fg := foregroundPID(s.pty); fg > 0 && fg != s.info.PID {
-					remote = RemoteTarget(processArgs(fg))
+					args := processArgs(fg)
+					remote, cmd = RemoteTarget(args), RemoteCommand(args)
 				}
-				if remote != s.info.Remote {
-					s.info.Remote = remote
+				if remote != s.info.Remote || !slices.Equal(cmd, s.info.RemoteCmd) {
+					s.info.Remote, s.info.RemoteCmd = remote, cmd
 					changed = true
 				}
 			}

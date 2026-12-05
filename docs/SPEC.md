@@ -231,10 +231,25 @@ The left sidebar is the heart of ivpterm.
     while ssh/autossh/mosh is the foreground process (`tcgetpgrp` on the PTY, then its
     argv), `⇄ user@host:dir` instead, the directory taken from OSC 7 or from a
     `user@host: dir` title.
+- **Reconnecting a dropped SSH connection.** The daemon also reports the ssh/autossh
+  command line (`remoteCmd`: program, options, destination; no remote command). `ivpt a`
+  announces itself with a private OSC, `ESC ] 7717 ; ivpt ; <attach|detach|end> ;
+  <session> ; <path> BEL` (fields path-escaped), which other terminals ignore. When ssh
+  leaves the foreground while an ivpt session was attached through it and never sent
+  detach or end, the connection dropped: the app resets the scroll region and clears
+  the last row (the remote status bar), shows a bar in the terminal (*Connection to
+  user@host · ivpt NAME lost. Reconnecting in Ns… — Reconnect Now · Cancel*) and then
+  types, after Ctrl-U, the same ssh command with `-t -o ServerAliveInterval=15 -o
+  ServerAliveCountMax=3` and `'<path>' a '<session>'` as remote command. Pauses before
+  the attempts: 3, 5, 10, 20, 30, 60 s, then *Could not reconnect — Try Again*. An attempt
+  whose ssh is never seen running within 4 s failed; one that runs (perhaps asking for a
+  password) is followed until it attaches or ends. Typing during the countdown cancels
+  it. Any terminal whose ssh is gone has *Reconnect to user@host* in its menus (with the
+  ivpt session when there was one; plain ssh otherwise).
 - **Actions**: click = select; double-click = rename inline (Enter saves, Esc cancels,
   empty restores the automatic name). Everything else is in one menu, opened by the ⋯
   button that appears on hover (it floats over the row, so the name keeps the full width)
-  or by right-clicking: Show, Rename, Colours, Arrange Vertically / Horizontally, Detach (Keep Running), Close.
+  or by right-clicking: Show, Rename, Colours, the split items, Detach (Keep Running), Close.
 - **Display name**: the user-given name, else the default **`Term-N`**: the lowest
   number not used by a live session (close Term-2, open a tab: it is Term-2 again).
   Renaming to an empty name restores the default. The current folder is always shown

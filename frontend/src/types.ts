@@ -8,6 +8,8 @@ export interface SessionInfo {
     cwd: string;
     /** "user@host" while ssh/mosh runs in the foreground, else "". */
     remote: string;
+    /** The ssh command line of that connection (options and destination, no remote command). */
+    remoteCmd?: string[];
     shell: string;
     pid: number;
     running: boolean;

@@ -20,6 +20,8 @@ export interface TabCallbacks {
     onCwd(cwd: string, host: string): void;
     onBell(): void;
     onFocus(): void;
+    /** `ivpt a` running in this terminal (here or over ssh) attached, detached or ended. */
+    onIvpt(event: string, session: string, path: string): void;
 }
 
 /** One terminal pane: an xterm.js instance bound to a backend PTY session. A tab holds one or more. */
@@ -81,6 +83,16 @@ export class Tab {
         this.term.onBell(() => cb.onBell());
         this.term.textarea?.addEventListener("focus", () => cb.onFocus());
         // OSC 7: file://host/path — emitted by shells with integration enabled.
+        // ESC ] 7717 ; ivpt ; <event> ; <session> ; <path> BEL, from `ivpt a`.
+        this.term.parser.registerOscHandler(7717, (data) => {
+            const [tag, event, session, path] = data.split(";");
+            if (tag === "ivpt" && event) {
+                try {
+                    cb.onIvpt(event, decodeURIComponent(session ?? ""), decodeURIComponent(path ?? ""));
+                } catch { /* ignore malformed */ }
+            }
+            return true;
+        });
         this.term.parser.registerOscHandler(7, (data) => {
             try {
                 const url = new URL(data);
