@@ -28,7 +28,7 @@ func termSize() (int, int) {
 	return 80, 24
 }
 
-func cliAttach(name string, create bool) int {
+func cliAttach(o attachOpts) int {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return fail(fmt.Errorf("attach needs a terminal"))
 	}
@@ -36,7 +36,11 @@ func cliAttach(name string, create bool) int {
 	if err != nil {
 		return fail(err)
 	}
-	id, err := pick(ctl, name, create)
+	tc, tr := termSize()
+	if !o.noBar && os.Getenv("IVPT_STATUS") != "off" && tr >= 3 {
+		tr-- // a new session starts one row shorter, leaving room for the bar
+	}
+	id, err := pick(ctl, o, tc, tr)
 	ctl.Close()
 	if err != nil {
 		return fail(err)
@@ -46,6 +50,7 @@ func cliAttach(name string, create bool) int {
 	}
 
 	bar := newStatusBar(id)
+	bar.on = bar.on && !o.noBar
 	cols, rows := bar.size(termSize())
 	type end struct {
 		exited bool

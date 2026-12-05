@@ -75,6 +75,8 @@ ivpt ls            # list sessions: in the app, attached, or detached
 ivpt a             # attach (one session: straight in; several: pick from a list)
 ivpt a 2           # attach to Term-2 (by number, Term-N or name)
 ivpt a work        # attach to "work", starting it if it does not exist
+ivpt a agent -c ~/proj -e "claude --resume"   # start it in a folder, running a command
+ivpt a agent -d -e "make watch"               # start it in the background, no attach
 ivpt new work      # start a session called "work" and attach
 ivpt rename 2 api  # rename a session
 ivpt kill work     # end a session and its programs
@@ -82,7 +84,9 @@ ivpt kill-server   # end every session and stop the daemon
 ```
 
 While attached, a blue bar on the last row shows `ivpt <version> │ <session> │ <host>` and
-the detach key, so you always know you are inside a session (`IVPT_STATUS=off` hides it).
+the detach key, so you always know you are inside a session (`--no-bar` or
+`IVPT_STATUS=off` hides it). A session started with `-e` runs the command through your login
+shell (so it is not written to the shell history) and ends when the command does.
 Press `Ctrl-\` to detach: the session keeps running. A session can be shown in the
 app and in an SSH terminal at the same time; the size follows whoever typed last.
 

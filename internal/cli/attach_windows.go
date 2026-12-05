@@ -6,6 +6,6 @@ import "fmt"
 
 func termSize() (int, int) { return 80, 24 }
 
-func cliAttach(string, bool) int {
+func cliAttach(attachOpts) int {
 	return fail(fmt.Errorf("attaching from the command line is not available on Windows yet"))
 }

@@ -57,6 +57,7 @@ type Request struct {
 	ID    string `json:"id,omitempty"`
 	Name  string `json:"name,omitempty"`
 	Cwd   string `json:"cwd,omitempty"`
+	Cmd   string `json:"cmd,omitempty"` // create: run this command instead of a plain shell
 	Title string `json:"title,omitempty"`
 	Fg    string `json:"fg,omitempty"`
 	Bg    string `json:"bg,omitempty"`

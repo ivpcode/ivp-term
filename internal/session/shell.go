@@ -3,7 +3,9 @@ package session
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // DefaultShell returns the shell executable and arguments used for new sessions.
@@ -33,6 +35,19 @@ func DefaultShell() (string, []string) {
 		}
 	}
 	return shell, []string{"-l"}
+}
+
+// commandArgs makes the shell run one command and exit, so the command gets the
+// user's login environment (PATH from the profile) without going through an
+// interactive prompt or its history.
+func commandArgs(shell, command string) []string {
+	if runtime.GOOS == "windows" {
+		if b := strings.ToLower(filepath.Base(shell)); b == "pwsh.exe" || b == "powershell.exe" {
+			return []string{"-NoLogo", "-Command", command}
+		}
+		return []string{"/c", command}
+	}
+	return []string{"-l", "-c", command}
 }
 
 // HomeDir returns the user's home directory, or "" if it cannot be determined.

@@ -6,6 +6,23 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
+### Added
+- `ivpt a` / `ivpt new` options, applied when the session is started:
+  - `-e "command"`: run a command instead of a plain shell, through the login shell (so it
+    gets the profile's PATH and is never written to the shell history). The session ends
+    when the command does. Shown as `command` in `ivpt ls -j`.
+  - `-c dir`: the folder to start in (default: the current one).
+  - `-d`: start (or find) the session in the background without attaching; prints its name.
+  - `--no-bar`: no status bar (same as `IVPT_STATUS=off`).
+- A new session attached from a terminal starts one row shorter when the bar is on, so
+  programs size themselves right from the first frame.
+
+### Notes
+- `-e` needs the daemon from 0.6.0: an older one still running says so and suggests
+  `ivpt kill-server`.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

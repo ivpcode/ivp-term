@@ -141,6 +141,10 @@ the app and can be reached over SSH.
 - **CLI.** The same binary handles `ivpt ls | a | new | kill | rename | kill-server |
   version` before Wails starts, so it works without a display (SSH). `ivpt` is a link to
   the app executable. `Ctrl-\` detaches.
+- **Start options.** `create` takes `cmd`: the daemon runs `$SHELL -l -c cmd` (PowerShell
+  `-Command`, cmd `/c` on Windows) instead of an interactive login shell, and the session
+  ends with it. `ivpt a|new` expose it as `-e`, plus `-c dir`, `-d` (start only) and
+  `--no-bar`.
 - **Status bar.** `ivpt a` gives the session `rows-1`, sets a DECSTBM scroll region above
   the last row and draws a blue bar there (version, session, host, detach key, time),
   repainted every second and right after output that resets the region (`CSI r`, `?1049`,

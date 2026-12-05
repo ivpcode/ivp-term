@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,7 +21,8 @@ type Info struct {
 	Name      string    `json:"name"`        // user-assigned name; overrides DefaultName when set
 	Default   string    `json:"defaultName"` // "Term-N": lowest number not in use when created
 	Cwd       string    `json:"cwd"`
-	Remote    string    `json:"remote"` // "user@host" while ssh/mosh runs in the foreground
+	Remote    string    `json:"remote"`            // "user@host" while ssh/mosh runs in the foreground
+	Command   string    `json:"command,omitempty"` // the command it was started with, "" for a shell
 	Shell     string    `json:"shell"`
 	PID       int       `json:"pid"`
 	Running   bool      `json:"running"`
@@ -48,6 +50,7 @@ func (i Info) Label() string {
 type Options struct {
 	Window string
 	Cwd    string
+	Cmd    string // run through the login shell instead of an interactive shell; the session ends with it
 	Cols   int
 	Rows   int
 }
@@ -143,6 +146,13 @@ func (m *Manager) Create(opts Options) (Info, error) {
 	}
 
 	shell, args := DefaultShell()
+	title := shellName(shell)
+	if opts.Cmd != "" {
+		args = commandArgs(shell, opts.Cmd)
+		if f := strings.Fields(opts.Cmd); len(f) > 0 {
+			title = f[0]
+		}
+	}
 	cmd := p.Command(shell, args...)
 	cmd.Dir = opts.Cwd
 	cmd.Env = baseEnv(m.version)
@@ -166,7 +176,8 @@ func (m *Manager) Create(opts Options) (Info, error) {
 		info: Info{
 			ID:        id,
 			Window:    opts.Window,
-			Title:     shellName(shell),
+			Title:     title,
+			Command:   opts.Cmd,
 			Default:   defaultName,
 			Cwd:       opts.Cwd,
 			Shell:     shell,

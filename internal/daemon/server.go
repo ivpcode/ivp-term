@@ -210,7 +210,7 @@ func (s *Server) handle(req ipc.Request) ipc.Response {
 		list, _ := json.Marshal(s.List())
 		return ipc.Response{List: list}
 	case "create":
-		info, err = s.mgr.Create(session.Options{Cwd: req.Cwd, Cols: req.Cols, Rows: req.Rows})
+		info, err = s.mgr.Create(session.Options{Cwd: req.Cwd, Cmd: req.Cmd, Cols: req.Cols, Rows: req.Rows})
 		if err == nil {
 			if req.Name != "" {
 				_ = s.mgr.Rename(info.ID, req.Name)
