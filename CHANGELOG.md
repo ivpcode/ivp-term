@@ -12,6 +12,11 @@ project uses [Semantic Versioning](https://semver.org/).
 - No ⋯ button on the tabs at the top: it took room from the name. The tab menu opens with
   a right-click, or Ctrl+click on macOS (which no longer switches tab first).
 
+## [0.8.1] - 2026-12-05
+
+### Added
+- A ⋯ button on the tabs at the top to open their menu (removed again in 0.8.2).
+
 ## [0.8.0] - 2026-12-05
 
 ### Added
