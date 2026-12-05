@@ -141,6 +141,8 @@ the app and can be reached over SSH.
 - **CLI.** The same binary handles `ivpt ls | a | new | kill | rename | kill-server |
   version` before Wails starts, so it works without a display (SSH). `ivpt` is a link to
   the app executable. `Ctrl-\` detaches.
+- **Server edition.** `cmd/ivpt` builds the same CLI and daemon without Wails
+  (`CGO_ENABLED=0` on Linux; cgo on macOS for live cwd). With no arguments it attaches.
 - **Windows.** No daemon yet: the server runs in-process over `net.Pipe`, so sessions end
   with the app.
 

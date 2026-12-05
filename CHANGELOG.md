@@ -6,6 +6,19 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
+### Added
+- **Server edition**: `ivpt` as a standalone, static command-line binary with the session
+  daemon and no GUI libraries, for machines reached over SSH. Released as
+  `ivpt-<ver>-linux-amd64.tar.gz`, `…-linux-arm64.tar.gz` and `…-macos-universal.tar.gz`.
+  `ivpt` with no arguments attaches (or starts a session).
+- The app's own `ivpt` link also attaches when run with no arguments, instead of trying to
+  open a window (useful over SSH).
+
+### Changed
+- The command-line code moved to `internal/cli`, shared by the app and `cmd/ivpt`.
+
 ## [0.2.2] - 2026-12-05
 
 ### Added

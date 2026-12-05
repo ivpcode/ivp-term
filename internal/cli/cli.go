@@ -1,4 +1,7 @@
-package main
+// Package cli is the `ivpt` command: it lists, starts and attaches to the
+// sessions kept by the ivpterm daemon. The desktop app and the standalone
+// server binary (cmd/ivpt) both run it.
+package cli
 
 import (
 	"bufio"
@@ -18,7 +21,7 @@ import (
 const cliUsage = `ivpt — ivpterm sessions that keep running, from the app or over SSH
 
 Usage:
-  ivpt                    open the app
+  ivpt                    %s
   ivpt ls [-j]            list sessions (-j: JSON)
   ivpt a [session]        attach (no name: pick from a list, or start one)
   ivpt new [name]         start a session and attach to it
@@ -31,9 +34,27 @@ A session is named by its name, its Term-N name or just N ("ivpt a 2").
 While attached, press Ctrl-\ to detach: the session keeps running.
 `
 
-// runCLI handles command-line use. It reports false when the app should start.
-func runCLI(args []string) (handled bool, code int) {
+// Version is the version reported by `ivpt version` and given to the daemon.
+var Version = "0.1.0-dev"
+
+// Standalone is true when there is no app to open: in the server binary, and
+// when the app is run through its `ivpt` link. `ivpt` alone then attaches.
+var Standalone bool
+
+func usage() string {
+	first := "open the app"
+	if Standalone {
+		first = "attach (same as ivpt a)"
+	}
+	return fmt.Sprintf(cliUsage, first)
+}
+
+// Run handles command-line use. It reports false when the app should start.
+func Run(args []string) (handled bool, code int) {
 	if len(args) == 0 {
+		if Standalone {
+			return true, cliAttach("", false)
+		}
 		return false, 0
 	}
 	// macOS passes -psn_… when an app is opened from Finder on old systems.
@@ -49,7 +70,7 @@ func runCLI(args []string) (handled bool, code int) {
 		}
 		return true, 0
 	case "help", "-h", "--help":
-		fmt.Print(cliUsage)
+		fmt.Print(usage())
 		return true, 0
 	case "version", "-v", "--version":
 		fmt.Println("ivpt (ivpterm)", Version)
@@ -85,7 +106,7 @@ func runCLI(args []string) (handled bool, code int) {
 }
 
 func usageError(msg string) int {
-	fmt.Fprintf(os.Stderr, "ivpt: %s\n\n%s", msg, cliUsage)
+	fmt.Fprintf(os.Stderr, "ivpt: %s\n\n%s", msg, usage())
 	return 2
 }
 

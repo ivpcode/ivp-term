@@ -98,6 +98,27 @@ jobs:
           mkdir -p dist
           mv bin/*.deb "dist/ivpterm_${VERSION}_amd64.deb"
 
+      # ivpt: the server edition (sessions + command line, no GUI libraries).
+      - name: Build ivpt (Linux, static)
+        if: runner.os == 'Linux'
+        run: |
+          for arch in amd64 arm64; do
+            d="$(mktemp -d)"
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o "$d/ivpt" ./cmd/ivpt
+            tar -C "$d" -czf "dist/ivpt-${VERSION}-linux-${arch}.tar.gz" ivpt
+          done
+
+      - name: Build ivpt (macOS, universal)
+        if: runner.os == 'macOS'
+        run: |
+          d="$(mktemp -d)"
+          for arch in arm64 amd64; do
+            CGO_ENABLED=1 GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o "$d/ivpt-$arch" ./cmd/ivpt
+          done
+          lipo -create -output "$d/ivpt" "$d/ivpt-arm64" "$d/ivpt-amd64"
+          codesign --force --sign - "$d/ivpt"
+          tar -C "$d" -czf "dist/ivpt-${VERSION}-macos-universal.tar.gz" ivpt
+
       - uses: actions/upload-artifact@v4
         with:
           name: ivpterm-${{ matrix.name }}

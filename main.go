@@ -6,6 +6,9 @@ import (
 	"embed"
 	"log"
 	"os"
+	"path/filepath"
+
+	"github.com/ivpcode/ivp-term/internal/cli"
 )
 
 //go:embed all:frontend/dist
@@ -17,7 +20,10 @@ var Version = "0.1.0-dev"
 func main() {
 	// Subcommands (ls, a, new, kill, daemon…) run without starting the GUI,
 	// so the same binary works over SSH.
-	if handled, code := runCLI(os.Args[1:]); handled {
+	cli.Version = Version
+	// Run as `ivpt` (the command-line link), possibly over SSH: never open a window.
+	cli.Standalone = filepath.Base(os.Args[0]) == "ivpt"
+	if handled, code := cli.Run(os.Args[1:]); handled {
 		os.Exit(code)
 	}
 	app := NewApp(assets)

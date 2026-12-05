@@ -61,7 +61,8 @@ Grab the latest build from the **[Releases page](https://github.com/ivpcode/ivp-
 |---|---|---|
 | macOS 12+ (Apple Silicon & Intel) | `ivpterm-<ver>-macos-universal.dmg` | Drag to Applications. The build is ad-hoc signed: on first launch right-click → **Open**. |
 | Windows 10/11 | `ivpterm-<ver>-windows-amd64-setup.exe` | Installs WebView2 if missing. |
-| Ubuntu 24.04+ / Debian 13+ | `ivpterm_<ver>_amd64.deb` | `sudo apt install ./ivpterm_<ver>_amd64.deb` |
+| Ubuntu 24.04+ / Debian 13+ | `ivpterm_<ver>_amd64.deb` | `sudo apt install ./ivpterm_<ver>_amd64.deb` (not `dpkg -i`: apt installs the GTK/WebKit dependencies) |
+| Servers (Linux amd64/arm64, macOS) | `ivpt-<ver>-linux-<arch>.tar.gz`, `ivpt-<ver>-macos-universal.tar.gz` | Command line only, see [Server edition](#server-edition). |
 
 ## Sessions over SSH
 
@@ -88,6 +89,20 @@ app and in an SSH terminal at the same time; the size follows whoever typed last
 
 After an update the old daemon keeps running your sessions; it is replaced once you
 close them all (or run `ivpt kill-server`).
+
+## Server edition
+
+`ivpt` on its own: persistent sessions and the command line, no desktop app, no GUI
+libraries. One static binary (~4 MB) for the machines you reach over SSH — a simpler tmux.
+
+```bash
+curl -L https://github.com/ivpcode/ivp-term/releases/latest/download/ivpt-<ver>-linux-amd64.tar.gz | tar xz
+sudo install ivpt /usr/local/bin/
+```
+
+Then `ivpt` attaches (or starts a session), `Ctrl-\` detaches, and every command above
+works. Use `linux-arm64` for ARM boards and servers. If the desktop app is installed on
+the same machine, both share the same sessions.
 
 ## Keyboard shortcuts
 
@@ -161,7 +176,8 @@ including the event contract, menu map and roadmap, is in **[docs/SPEC.md](docs/
 .
 ├── main.go, app.go           # entry point, windows, menu
 ├── terminalservice.go        # API bound to the frontend
-├── cli*.go                   # the ivpt command (ls, a, new, kill…)
+├── cmd/ivpt/                 # server edition: ivpt without the GUI
+├── internal/cli/             # the ivpt command (ls, a, new, kill…)
 ├── internal/daemon/          # session daemon, client, socket
 ├── internal/ipc/             # wire protocol
 ├── internal/session/         # PTY lifecycle & session registry
