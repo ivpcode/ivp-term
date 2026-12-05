@@ -82,9 +82,12 @@ func (a *App) NewWindow() *application.WebviewWindow {
 		BackgroundColour:   application.NewRGB(14, 16, 22),
 		URL:                "/",
 		Mac: application.MacWindow{
-			InvisibleTitleBarHeight: 38,
-			Backdrop:                application.MacBackdropTranslucent,
-			TitleBar:                application.MacTitleBarHiddenInset,
+			// No InvisibleTitleBarHeight: that native strip turns every left mouse-down
+			// at the top into a window drag, so Ctrl+click on a tab never reached the
+			// page. The window drags from the CSS regions (--wails-draggable: drag)
+			// instead, which leave the tabs and buttons out.
+			Backdrop: application.MacBackdropTranslucent,
+			TitleBar: application.MacTitleBarHiddenInset,
 		},
 	})
 

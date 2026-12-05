@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-05
+
+### Fixed
+- macOS: Ctrl+click on a tab at the top opens its menu. The window's invisible native
+  title bar took every left click in the top 38 px for a window drag, so the click never
+  reached the tab; the window now drags from the empty parts of the tab strips and the
+  sidebar header only.
+
 ## [0.8.2] - 2026-12-05
 
 ### Changed
