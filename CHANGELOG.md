@@ -6,6 +6,28 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
+### Changed
+- **Sections with their own tabs** replace Arrange. The terminal area is a tree of
+  sections, each with its own tab strip; Split Vertically / Horizontally move the tab into
+  a new section on the right / below, so two terminals split vertically sit side by side,
+  each under its own tabs. At most 4 sections; splitting needs another tab left behind.
+- Every tab has a context menu: Split Vertically / Horizontally / to the Left / Above,
+  Move to the Other Section, Merge Section, Merge All (Restore), Maximize / Restore Section,
+  Equalize Sizes, Rename…, Colours…, Duplicate, Detach (Keep Running), Close Others, Close.
+- Tabs can be dragged onto another section's strip, or within their own to reorder.
+- Rename works in place in the tab (double-click) as well as in the sidebar.
+- Shell menu: Split Vertically, Split Horizontally, Merge Section, Merge All (Restore),
+  Maximize Section, Equalize Sizes; Close Tab (⌘W / Ctrl+Shift+W) closes the focused tab.
+  Window ▸ Select Next/Previous Section.
+
+### Added
+- The arrangement of sections and tabs is saved and restored when the app reopens.
+
+### Fixed
+- A re-attached session's replayed screen no longer marks its tab as active.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

@@ -134,13 +134,13 @@ func (a *App) buildMenu() *application.Menu {
 		menu.AddRole(application.AppMenu)
 	}
 
-	// Arrange shortcuts follow iTerm on macOS (⌘D / ⌘⇧D) and Terminator elsewhere.
+	// Split shortcuts follow iTerm on macOS (⌘D / ⌘⇧D) and Terminator elsewhere.
 	// Shift+[ is "{" on most layouts, so GTK never matches it: use PageUp/Down there.
-	dupKey, splitV, splitH, closeTabKey := "Ctrl+Shift+D", "Ctrl+Shift+E", "Ctrl+Shift+O", "Ctrl+Shift+Alt+W"
+	dupKey, splitV, splitH := "Ctrl+Shift+D", "Ctrl+Shift+E", "Ctrl+Shift+O"
 	nextPane, prevPane, expandKey := "Ctrl+Shift+Page Down", "Ctrl+Shift+Page Up", "Ctrl+Shift+X"
 	if isMac {
 		expandKey = "CmdOrCtrl+Shift+X"
-		dupKey, splitV, splitH, closeTabKey = "CmdOrCtrl+Shift+T", "CmdOrCtrl+D", "CmdOrCtrl+Shift+D", "CmdOrCtrl+Alt+W"
+		dupKey, splitV, splitH = "CmdOrCtrl+Shift+T", "CmdOrCtrl+D", "CmdOrCtrl+Shift+D"
 		nextPane, prevPane = "CmdOrCtrl+]", "CmdOrCtrl+["
 	}
 
@@ -150,17 +150,20 @@ func (a *App) buildMenu() *application.Menu {
 	shell.Add("New Tab").SetAccelerator(key("T")).OnClick(a.action("new-tab"))
 	shell.Add("Duplicate Tab").SetAccelerator(dupKey).OnClick(a.action("duplicate-tab"))
 	shell.AddSeparator()
-	// Arrange puts the focused terminal in a column on the right of (or a row below)
-	// everything the tab shows; Expand (Restore) gives each terminal its own tab again.
-	shell.Add("Arrange Vertically").SetAccelerator(splitV).OnClick(a.action("split-vertical"))
-	shell.Add("Arrange Horizontally").SetAccelerator(splitH).OnClick(a.action("split-horizontal"))
-	shell.Add("Expand (Restore)").SetAccelerator(expandKey).OnClick(a.action("expand"))
+	// The terminal area is made of sections, each with its own tabs. Split moves the
+	// current tab into a new section on the right (or below); Merge All puts every
+	// tab back in a single section.
+	shell.Add("Split Vertically").SetAccelerator(splitV).OnClick(a.action("split-vertical"))
+	shell.Add("Split Horizontally").SetAccelerator(splitH).OnClick(a.action("split-horizontal"))
+	shell.Add("Merge Section").OnClick(a.action("merge-section"))
+	shell.Add("Merge All (Restore)").SetAccelerator(expandKey).OnClick(a.action("expand"))
+	shell.Add("Maximize Section (Restore)").OnClick(a.action("maximize-section"))
+	shell.Add("Equalize Sizes").OnClick(a.action("equalize"))
 	shell.AddSeparator()
 	shell.Add("Rename Tab…").SetAccelerator(key("R")).OnClick(a.action("rename-tab"))
 	shell.AddSeparator()
 	shell.Add("Detach (Keep Running)").OnClick(a.action("detach-pane"))
-	shell.Add("Close Pane").SetAccelerator(key("W")).OnClick(a.action("close-pane"))
-	shell.Add("Close Tab").SetAccelerator(closeTabKey).OnClick(a.action("close-tab"))
+	shell.Add("Close Tab").SetAccelerator(key("W")).OnClick(a.action("close-tab"))
 	closeWin := shell.Add("Close Window").OnClick(func(*application.Context) {
 		if w := a.wails.Window.Current(); w != nil {
 			w.Close()
@@ -207,8 +210,8 @@ func (a *App) buildMenu() *application.Menu {
 	win.Add("Show Next Tab").SetAccelerator("Ctrl+Tab").OnClick(a.action("next-tab"))
 	win.Add("Show Previous Tab").SetAccelerator("Ctrl+Shift+Tab").OnClick(a.action("prev-tab"))
 	win.AddSeparator()
-	win.Add("Select Next Pane").SetAccelerator(nextPane).OnClick(a.action("next-pane"))
-	win.Add("Select Previous Pane").SetAccelerator(prevPane).OnClick(a.action("prev-pane"))
+	win.Add("Select Next Section").SetAccelerator(nextPane).OnClick(a.action("next-pane"))
+	win.Add("Select Previous Section").SetAccelerator(prevPane).OnClick(a.action("prev-pane"))
 	win.AddSeparator()
 	for i := 1; i <= 9; i++ {
 		accel := fmt.Sprintf("CmdOrCtrl+%d", i)

@@ -14,7 +14,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const appEl = $("app");
 const terminalsEl = $("terminals");
-const tabsEl = $("tabs");
+// Moved into the strips of the top-left and top-right sections.
+const sidebarToggle = $("sidebar-toggle");
+const settingsOpen = $("settings-open");
 const listLocal = $<HTMLUListElement>("list-local");
 const listRemote = $<HTMLUListElement>("list-remote");
 const groupRemote = $("group-remote");
@@ -32,200 +34,220 @@ const decoder = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(
 let windowName = "";
 let home = "";
 let renaming: string | null = null;
+let renameIn: "tab" | "sidebar" = "tab";
 let sessions: SessionInfo[] = [];
 
 // PTY output can arrive before Create() resolves with the new id: park it.
 let creating = 0;
 const early = new Map<string, Uint8Array[]>();
 
-// ---------------------------------------------------------------- tabs and panes
+// ---------------------------------------------------------------- sections and tabs
 
 /**
- * How a tab lays out its panes: a tree whose leaves are terminals. A split node puts
- * its children side by side ("v") or one above the other ("h"); w holds their sizes.
+ * The terminal area is a tree of sections, as in Brainy-Dev and VS Code. A section
+ * is a leaf with its own tab strip and shows one of its terminals (tabs); a split
+ * puts two parts side by side ("v") or one above the other ("h"). Splitting moves a
+ * tab into a new section next to its own; merging gives a section's tabs back to its
+ * neighbour. No shell is ever started or ended by any of it.
  */
-type Split = {dir: "v" | "h"; kids: Node[]; w: number[]};
-type Node = Tab | Split;
-const isSplit = (n: Node | null): n is Split => !!n && !(n instanceof Tab);
-
-/** A tab: one terminal, or several arranged by `tree`. `panes` lists its leaves in order. */
-interface TabGroup {
+interface Section {
+    kind: "section";
     el: HTMLDivElement;
-    tree: Node | null;
-    panes: Tab[];
-    focus: Tab | null;
+    strip: HTMLDivElement;
+    body: HTMLDivElement;
+    tabs: Tab[];
+    active: Tab | null;
 }
+interface Split {
+    kind: "split";
+    dir: "v" | "h";
+    /** Share of `a`, 0.15–0.85. */
+    ratio: number;
+    a: Node;
+    b: Node;
+}
+type Node = Section | Split;
 
-let tabs: TabGroup[] = [];
-let current: TabGroup | null = null; // the visible tab
-let active: Tab | null = null; // the focused pane of the visible tab
-// The order terminals were opened in: Expand (Restore) gives them back their tabs in it.
-const ranks = new WeakMap<Tab, number>();
-let opened = 0;
+const MAX_SECTIONS = 4;
+let dragging: Tab | null = null; // a tab being dragged to another strip
+
+let current: Section = newSection(); // the section with the focus
+let root: Node = current;
+let active: Tab | null = null; // its terminal
+let maximized: Section | null = null;
+const shown = (): Node => maximized ?? root;
 // Panes that just changed size: the shell redraws its prompt, which is not "activity".
 const quietUntil = new WeakMap<Tab, number>();
 
+function newSection(): Section {
+    const el = document.createElement("div");
+    el.className = "section";
+    const strip = document.createElement("div");
+    strip.className = "strip";
+    strip.setAttribute("role", "tablist");
+    const body = document.createElement("div");
+    body.className = "section-body";
+    el.append(strip, body);
+    const sec: Section = {kind: "section", el, strip, body, tabs: [], active: null};
+    // A click anywhere in the section makes it the current one.
+    body.addEventListener("mousedown", () => sec.active && current !== sec && show(sec.active, false), true);
+    strip.ondragover = (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        strip.classList.add("drop");
+    };
+    strip.ondragleave = () => strip.classList.remove("drop");
+    strip.ondrop = (e) => {
+        e.preventDefault();
+        strip.classList.remove("drop");
+        const target = (e.target as Element).closest<HTMLElement>(".tab");
+        const before = target ? allPanes().find((p) => p.id === target.dataset.id) ?? null : null;
+        if (dragging) moveTab(dragging, sec, before);
+        dragging = null;
+    };
+    strip.ondblclick = (e) => {
+        if (e.target === strip || (e.target as Element).classList.contains("strip-fill")) void newTab("", undefined, sec);
+    };
+    return sec;
+}
 
-const allPanes = () => tabs.flatMap((g) => g.panes);
+const sectionsOf = (n: Node): Section[] => (n.kind === "section" ? [n] : [...sectionsOf(n.a), ...sectionsOf(n.b)]);
+const sections = () => sectionsOf(root);
+const allPanes = () => sections().flatMap((s) => s.tabs);
 const findPane = (id: string) => allPanes().find((p) => p.id === id);
-const groupOf = (p: Tab) => tabs.find((g) => g.panes.includes(p));
+const sectionOf = (p: Tab) => sections().find((s) => s.tabs.includes(p));
 
-/** Opens a tab: a new shell, or `existing`, a session that is already running. */
-async function newTab(cwd = "", existing?: SessionInfo): Promise<void> {
-    const el = document.createElement("div");
-    el.className = "tabgroup";
-    terminalsEl.appendChild(el);
-    const group: TabGroup = {el, tree: null, panes: [], focus: null};
-    tabs.push(group);
-    await addPane(group, cwd, null, existing);
+function replaceNode(n: Node, target: Node, by: Node): Node {
+    if (n === target) return by;
+    if (n.kind === "split") {
+        n.a = replaceNode(n.a, target, by);
+        n.b = replaceNode(n.b, target, by);
+    }
+    return n;
 }
 
-/** The tab brought in when a lone terminal is arranged: the next one, else the previous. */
-function neighbour(group: TabGroup): TabGroup | undefined {
-    const i = tabs.indexOf(group);
-    return tabs[i + 1] ?? tabs[i - 1];
+function parentOf(n: Node, target: Node): Split | null {
+    if (n.kind === "section") return null;
+    if (n.a === target || n.b === target) return n;
+    return parentOf(n.a, target) ?? parentOf(n.b, target);
 }
 
-function leaves(n: Node | null): Tab[] {
-    if (!n) return [];
-    return isSplit(n) ? n.kids.flatMap(leaves) : [n];
+/** Takes an empty section out of the tree; its neighbour fills the room. Returns the section to focus. */
+function removeSection(sec: Section): Section | null {
+    const parent = parentOf(root, sec);
+    if (!parent) return null;
+    const sibling = parent.a === sec ? parent.b : parent.a;
+    root = replaceNode(root, parent, sibling);
+    sec.el.remove();
+    if (maximized === sec) maximized = null;
+    return sectionsOf(sibling)[0];
 }
 
-/** The tree without one terminal; a split left with a single child gives way to it. */
-function without(n: Node | null, pane: Tab): Node | null {
-    if (!n) return null;
-    if (!isSplit(n)) return n === pane ? null : n;
-    const kids: Node[] = [];
-    const w: number[] = [];
-    n.kids.forEach((k, i) => {
-        const r = without(k, pane);
-        if (isSplit(r) && r.dir === n.dir) {
-            // Same direction as its parent once collapsed: merge it, keeping the sizes.
-            const sum = r.w.reduce((a, b) => a + b, 0);
-            r.kids.forEach((kk, j) => {
-                kids.push(kk);
-                w.push((n.w[i] * r.w[j]) / sum);
-            });
-        } else if (r) {
-            kids.push(r);
-            w.push(n.w[i]);
-        }
-    });
-    if (kids.length === 0) return null;
-    return kids.length === 1 ? kids[0] : {dir: n.dir, kids, w};
+/** Opens a terminal as a new tab of a section (the current one by default). */
+async function newTab(cwd = "", existing?: SessionInfo, sec: Section = current): Promise<void> {
+    await addPane(sec, cwd, existing);
+}
+
+/** Why `pane` cannot be split off its section, or undefined if it can. */
+function splitBlocked(pane: Tab | null | undefined): string | undefined {
+    const sec = pane && sectionOf(pane);
+    if (!pane || !sec) return "No terminal";
+    if (sec.tabs.length < 2) return "It is the only tab of its section: splitting needs another tab to stay here";
+    if (sections().length >= MAX_SECTIONS) return `At most ${MAX_SECTIONS} sections`;
+    return undefined;
 }
 
 /**
- * `rest` with `x` beside it: a column on the right of everything ("v") or a row below
- * everything ("h"). Each side gets room in proportion to the terminals it holds.
+ * Moves a tab out of its section into a new one, half and half: to the right ("v") or
+ * below ("h"), or to the left / above with `before`. Each section keeps its own tabs.
  */
-function beside(dir: "v" | "h", rest: Node | null, x: Node): Node {
-    if (!rest) return x;
-    const lr = leaves(rest).length;
-    const lx = leaves(x).length;
-    if (isSplit(rest) && rest.dir === dir) {
-        const sum = rest.w.reduce((a, b) => a + b, 0);
-        return {dir, kids: [...rest.kids, x], w: [...rest.w, (sum * lx) / lr]};
-    }
-    return {dir, kids: [rest, x], w: [lr, lx]};
-}
-
-function setTree(group: TabGroup, tree: Node | null): void {
-    group.tree = tree;
-    group.panes = leaves(tree);
-    if (!group.focus || !group.panes.includes(group.focus)) group.focus = group.panes[0] ?? null;
-    layout(group);
-}
-
-/** Removes a tab whose terminals have moved elsewhere. */
-function dropGroup(group: TabGroup): void {
-    group.tree = null;
-    group.panes = [];
-    group.el.remove();
-    const i = tabs.indexOf(group);
-    if (i >= 0) tabs.splice(i, 1);
-}
-
-/** Whether arranging `pane` would change anything. */
-function canArrange(pane: Tab | null | undefined): boolean {
-    if (!pane || !current) return false;
-    if (groupOf(pane) !== current) return true;
-    return current.panes.length > 1 || !!neighbour(current);
-}
-
-/**
- * Arranges a terminal relative to everything the current tab shows: "v" puts it in a
- * full-height column on the right, "h" in a full-width row at the bottom. A terminal from
- * another tab is brought in; a terminal alone in the current tab brings in the next tab.
- * No shell is started; Expand puts every terminal back into its own tab.
- */
-function arrangePane(dir: "v" | "h", pane: Tab | null | undefined = active): void {
-    const view = current;
-    const from = pane && groupOf(pane);
-    if (!view || !pane || !from || !canArrange(pane)) return;
-    if (from === view) {
-        if (view.panes.length > 1) setTree(view, beside(dir, without(view.tree, pane), pane));
-        else {
-            const other = neighbour(view)!;
-            const rest = other.tree;
-            dropGroup(other);
-            setTree(view, beside(dir, rest, pane));
-        }
-    } else {
-        if (from.panes.length === 1) dropGroup(from);
-        else setTree(from, without(from.tree, pane));
-        setTree(view, beside(dir, view.tree, pane));
-    }
-    view.focus = pane;
-    activate(view);
-}
-
-/** Arranges a whole tab (as it is laid out) relative to everything the current tab shows. */
-function arrangeTab(dir: "v" | "h", group: TabGroup): void {
-    const view = current;
-    if (!view) return;
-    if (group === view) return arrangePane(dir, group.focus ?? group.panes[0]);
-    const tree = group.tree;
-    const focus = group.focus;
-    dropGroup(group);
-    setTree(view, beside(dir, view.tree, tree!));
-    view.focus = focus ?? view.focus;
-    activate(view);
-}
-
-function makeGroup(panes: Tab[], at: number): TabGroup {
-    const el = document.createElement("div");
-    el.className = "tabgroup";
-    terminalsEl.appendChild(el);
-    const group: TabGroup = {el, tree: null, panes: [], focus: null};
-    tabs.splice(at, 0, group);
-    setTree(group, panes.reduce<Node | null>((t, p) => beside("v", t, p), null));
-    return group;
-}
-
-/** Undoes the arrangement: every terminal of the tab goes back to its own tab, in order. */
-function expand(group: TabGroup | null | undefined): void {
-    if (!group || group.panes.length < 2) return;
-    const focus = group.focus;
-    // Back to the order the tabs had before they were arranged together.
-    const [first, ...rest] = [...group.panes].sort((a, b) => (ranks.get(a) ?? 0) - (ranks.get(b) ?? 0));
-    setTree(group, first);
-    let at = tabs.indexOf(group) + 1;
-    for (const p of rest) makeGroup([p], at++);
-    focusPane(focus ?? first);
-}
-
-/** Takes one terminal out of an arrangement into a tab of its own, right after it. */
-function detach(pane: Tab): void {
-    const group = groupOf(pane);
-    if (!group || group.panes.length < 2) return;
-    setTree(group, without(group.tree, pane));
-    makeGroup([pane], tabs.indexOf(group) + 1);
+function split(pane: Tab | null | undefined, dir: "v" | "h", before = false): void {
+    if (!pane || splitBlocked(pane)) return;
+    const sec = sectionOf(pane)!;
+    const i = sec.tabs.indexOf(pane);
+    sec.tabs.splice(i, 1);
+    if (sec.active === pane) sec.active = sec.tabs[i] ?? sec.tabs[i - 1] ?? null;
+    const ns = newSection();
+    ns.tabs = [pane];
+    ns.active = pane;
+    ns.body.appendChild(pane.el);
+    const node: Split = {kind: "split", dir, ratio: 0.5, a: before ? ns : sec, b: before ? sec : ns};
+    root = replaceNode(root, sec, node);
+    maximized = null;
+    layout();
     focusPane(pane);
 }
 
-async function addPane(group: TabGroup, cwd: string, after: Tab | null, existing?: SessionInfo): Promise<void> {
-    const pane: Tab = new Tab(group.el, look(), isMac, {
+/** Gives a section's tabs to its neighbour (the first section of the other half) and removes it. */
+function merge(sec: Section): void {
+    const parent = parentOf(root, sec);
+    if (!parent) return;
+    const dest = sectionsOf(parent.a === sec ? parent.b : parent.a)[0];
+    const keep = sec.active;
+    for (const t of sec.tabs) dest.body.appendChild(t.el);
+    dest.tabs.push(...sec.tabs);
+    sec.tabs = [];
+    removeSection(sec);
+    if (keep) dest.active = keep;
+    layout();
+    if (dest.active) focusPane(dest.active);
+}
+
+/** Moves a tab to another section (or to another place in its own), before `before`. */
+function moveTab(pane: Tab, dest: Section, before: Tab | null): void {
+    const from = sectionOf(pane);
+    if (!from || pane === before) return;
+    const i = from.tabs.indexOf(pane);
+    from.tabs.splice(i, 1);
+    if (from.active === pane) from.active = from.tabs[i] ?? from.tabs[i - 1] ?? null;
+    const at = before ? dest.tabs.indexOf(before) : -1;
+    dest.tabs.splice(at < 0 ? dest.tabs.length : at, 0, pane);
+    dest.body.appendChild(pane.el);
+    dest.active = pane;
+    if (from !== dest && from.tabs.length === 0) removeSection(from);
+    layout();
+    focusPane(pane);
+}
+
+/** Every tab back into a single section, in order (Expand / Restore). */
+function mergeAll(): void {
+    const all = sections();
+    if (all.length < 2) return;
+    const [first, ...rest] = all;
+    for (const s of rest) {
+        for (const t of s.tabs) first.body.appendChild(t.el);
+        first.tabs.push(...s.tabs);
+        s.tabs = [];
+        s.el.remove();
+    }
+    root = first;
+    maximized = null;
+    layout();
+    const keep = active && first.tabs.includes(active) ? active : first.active ?? first.tabs[0];
+    if (keep) focusPane(keep);
+}
+
+/** Every section the same size. */
+function equalize(): void {
+    const walk = (n: Node): number => {
+        if (n.kind === "section") return 1;
+        const a = walk(n.a);
+        const b = walk(n.b);
+        n.ratio = a / (a + b);
+        return a + b;
+    };
+    walk(root);
+    layout();
+}
+
+function toggleMaximize(sec: Section): void {
+    maximized = maximized === sec ? null : sec;
+    layout();
+    if (sec.active) focusPane(sec.active);
+}
+
+async function addPane(sec: Section, cwd: string, existing?: SessionInfo): Promise<void> {
+    const pane: Tab = new Tab(sec.body, look(), isMac, {
         onInput: (d) => {
             if (pane.exited) return closePane(pane, "gone");
             if (pane.id) void API.Write(pane.id, d);
@@ -248,27 +270,22 @@ async function addPane(group: TabGroup, cwd: string, after: Tab | null, existing
             }
         },
         onFocus: () => {
-            // Look the tab up: splits and Expand move panes between tabs.
-            const g = groupOf(pane);
-            if (!g || (g.focus === pane && active === pane)) return;
-            g.focus = pane;
-            if (current === g) {
-                active = pane;
-                pane.activity = pane.bell = false;
-                render();
-            }
+            // Look the section up: splits and merges move tabs between sections.
+            if (active !== pane) show(pane, false);
         },
     });
-    ranks.set(pane, opened++);
     pane.el.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         focusPane(pane);
         paneMenu(pane, e.clientX, e.clientY);
     });
-    setTree(group, after ? beside("v", group.tree, pane) : group.tree ? beside("v", group.tree, pane) : pane);
-    group.focus = pane;
-    activate(group);
+    // Next to the section's active tab.
+    const at = sec.active ? sec.tabs.indexOf(sec.active) + 1 : sec.tabs.length;
+    sec.tabs.splice(at, 0, pane);
+    show(pane);
 
+    // A session being attached replays its screen: that is not "activity".
+    quietUntil.set(pane, Date.now() + 3000);
     creating++;
     try {
         const s = existing
@@ -290,54 +307,125 @@ async function addPane(group: TabGroup, cwd: string, after: Tab | null, existing
     render();
 }
 
-/** Builds a tab's elements from its tree, with draggable dividers between siblings. */
-function layout(group: TabGroup): void {
-    group.el.classList.toggle("multi", group.panes.length > 1);
-    group.el.replaceChildren(...(group.tree ? [build(group.tree, 1)] : []));
+// ---------------------------------------------------------------- saved arrangement
+
+/** The arrangement as session ids, kept so that reopening the app shows it again. */
+type Saved = {tabs: string[]; active?: string} | {dir: "v" | "h"; ratio: number; a: Saved; b: Saved};
+const LAYOUT_KEY = "ivpterm.layout.v1";
+let restoring = true; // until boot has put the saved arrangement back
+
+function save(n: Node): Saved {
+    if (n.kind === "section") return {tabs: n.tabs.map((t) => t.id).filter(Boolean), active: n.active?.id};
+    return {dir: n.dir, ratio: n.ratio, a: save(n.a), b: save(n.b)};
+}
+
+function saveLayout(): void {
+    if (restoring || allPanes().some((p) => !p.id)) return;
+    try {
+        localStorage.setItem(LAYOUT_KEY, JSON.stringify(save(root)));
+    } catch {
+        /* storage full or unavailable: the arrangement is only a convenience */
+    }
+}
+
+/**
+ * Puts the tabs of the first section back where they were when the app was last
+ * closed. Sessions that are gone leave their sections out; new ones stay in the first.
+ */
+function restoreLayout(): void {
+    let saved: Saved;
+    try {
+        saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null");
+    } catch {
+        return;
+    }
+    if (!saved || root.kind !== "section") return;
+    const pool = root;
+    const take = (id: string) => pool.tabs.find((t) => t.id === id);
+    const used = new Set<Tab>();
+    const rebuild = (n: Saved): Node | null => {
+        if ("tabs" in n) {
+            const tabs = n.tabs.map(take).filter((t): t is Tab => !!t && !used.has(t));
+            if (tabs.length === 0) return null;
+            tabs.forEach((t) => used.add(t));
+            const sec = newSection();
+            sec.tabs = tabs;
+            sec.active = tabs.find((t) => t.id === n.active) ?? tabs[0];
+            return sec;
+        }
+        const a = rebuild(n.a);
+        const b = rebuild(n.b);
+        if (!a || !b) return a ?? b;
+        return {kind: "split", dir: n.dir, ratio: Math.max(0.15, Math.min(0.85, n.ratio)), a, b};
+    };
+    const built = rebuild(saved);
+    if (!built || built.kind === "section") return; // nothing to arrange
+    const first = sectionsOf(built)[0];
+    first.tabs.push(...pool.tabs.filter((t) => !used.has(t)));
+    for (const sec of sectionsOf(built)) for (const t of sec.tabs) sec.body.appendChild(t.el);
+    pool.el.remove();
+    root = built;
+    current = first;
+    if (sectionsOf(root).length > MAX_SECTIONS) return mergeAll();
+    layout();
+    show(current.active);
+}
+
+/** Builds the section tree in the page, with draggable dividers between the parts. */
+function layout(): void {
+    // A maximized section is shown alone; the others wait outside the page.
+    terminalsEl.replaceChildren(build(shown(), 1));
+    terminalsEl.classList.toggle("multi", shown().kind === "split");
     const until = Date.now() + 1500;
-    group.panes.forEach((p) => quietUntil.set(p, until));
-    requestAnimationFrame(() => group.panes.forEach((p) => p.refit()));
+    allPanes().forEach((p) => quietUntil.set(p, until));
+    refresh();
+    // Moving a canvas in the page clears it: draw every visible terminal again.
+    requestAnimationFrame(() =>
+        sectionsOf(shown()).forEach((s) => {
+            s.active?.refit();
+            s.active?.term.refresh(0, s.active.term.rows - 1);
+        }),
+    );
 }
 
 function build(n: Node, weight: number): HTMLElement {
-    if (!isSplit(n)) {
+    if (n.kind === "section") {
         n.el.style.flex = `${weight} 1 0`;
         return n.el;
     }
     const el = document.createElement("div");
     el.className = `split ${n.dir}`;
     el.style.flex = `${weight} 1 0`;
-    const kids = n.kids.map((k, i) => build(k, n.w[i]));
-    kids.forEach((k, i) => {
-        if (i > 0) el.appendChild(divider(n, i, kids));
-        el.appendChild(k);
-    });
+    const a = build(n.a, n.ratio);
+    const b = build(n.b, 1 - n.ratio);
+    el.append(a, divider(n, a, b), b);
     return el;
 }
 
-function divider(node: Split, i: number, kids: HTMLElement[]): HTMLElement {
+function divider(node: Split, a: HTMLElement, b: HTMLElement): HTMLElement {
     const d = document.createElement("div");
     d.className = "divider";
+    d.title = "Drag to resize · double-click to make them equal";
+    d.ondblclick = () => {
+        node.ratio = 0.5;
+        layout();
+    };
     d.onmousedown = (e) => {
         e.preventDefault();
-        const a = kids[i - 1];
-        const b = kids[i];
         const horizontal = node.dir === "h";
         const size = (el: HTMLElement) => (horizontal ? el.offsetHeight : el.offsetWidth);
         const start = horizontal ? e.clientY : e.clientX;
         const sa = size(a);
         const sb = size(b);
-        const total = node.w[i - 1] + node.w[i];
-        const refit = () => [...leaves(node.kids[i - 1]), ...leaves(node.kids[i])].forEach((p) => p.refit());
+        const refit = () => [...sectionsOf(node.a), ...sectionsOf(node.b)].forEach((s) => s.active?.refit());
         d.classList.add("dragging");
         document.body.classList.add(horizontal ? "resizing-h" : "resizing-v");
         const move = (ev: MouseEvent) => {
             const delta = (horizontal ? ev.clientY : ev.clientX) - start;
-            const na = Math.max(60, Math.min(sa + sb - 60, sa + delta));
-            node.w[i - 1] = (total * na) / (sa + sb);
-            node.w[i] = (total * (sa + sb - na)) / (sa + sb);
-            a.style.flex = `${node.w[i - 1]} 1 0`;
-            b.style.flex = `${node.w[i]} 1 0`;
+            const na = Math.max(80, Math.min(sa + sb - 80, sa + delta));
+            node.ratio = Math.max(0.15, Math.min(0.85, na / (sa + sb)));
+            a.style.flex = `${node.ratio} 1 0`;
+            b.style.flex = `${1 - node.ratio} 1 0`;
             refit();
         };
         const up = () => {
@@ -353,144 +441,179 @@ function divider(node: Split, i: number, kids: HTMLElement[]): HTMLElement {
     return d;
 }
 
-function activate(group: TabGroup | undefined): void {
-    if (!group) return;
-    if (current && current !== group) current.el.classList.remove("active");
-    current = group;
-    group.panes.forEach((p) => (p.activity = p.bell = false));
-    group.el.classList.add("active");
-    active = group.focus ?? group.panes[0] ?? null;
-    group.panes.forEach((p) => p.refit());
-    active?.focus();
+/** Shows each section's active terminal and marks the current section. */
+function refresh(): void {
+    for (const s of sections()) {
+        s.el.classList.toggle("current", s === current);
+        for (const t of s.tabs) t.el.classList.toggle("shown", t === s.active);
+    }
+}
+
+/** Selects a terminal: the active tab of its section, and the focused one. */
+function show(pane: Tab | null | undefined, focus = true): void {
+    const sec = pane && sectionOf(pane);
+    if (!pane || !sec) return;
+    sec.active = pane;
+    current = sec;
+    active = pane;
+    pane.activity = pane.bell = false;
+    if (maximized && maximized !== sec) {
+        maximized = null;
+        layout();
+    } else refresh();
+    requestAnimationFrame(() => {
+        pane.refit();
+        pane.term.refresh(0, pane.term.rows - 1);
+    });
+    if (focus) pane.focus();
     render();
 }
 
-function focusPane(pane: Tab | undefined): void {
-    const group = pane && groupOf(pane);
-    if (!group) return;
-    group.focus = pane;
-    activate(group);
+function focusPane(pane: Tab | null | undefined): void {
+    if (!pane) return;
+    show(pane);
     // A native menu hands focus back to the old pane when it closes: take it again.
-    setTimeout(() => current === group && group.focus === pane && pane.term.focus(), 80);
+    setTimeout(() => active === pane && pane.term.focus(), 80);
 }
 
 /**
- * Removes a pane. "kill" ends its session (Close Pane, Close Tab), "detach" leaves
- * it running in the background, "gone" is for a session that already ended.
+ * Removes a terminal. "kill" ends its session (Close), "detach" leaves it running in
+ * the background, "gone" is for a session that already ended. A section left empty
+ * closes; the window closes with its last terminal.
  */
-function closePane(pane: Tab | undefined, how: "kill" | "detach" | "gone" = "kill"): void {
-    const group = pane && groupOf(pane);
-    if (!pane || !group) return;
-    const idx = group.panes.indexOf(pane);
+function closePane(pane: Tab | null | undefined, how: "kill" | "detach" | "gone" = "kill"): void {
+    const sec = pane && sectionOf(pane);
+    if (!pane || !sec) return;
     if (pane.id && how === "kill") void API.Close(pane.id);
     if (pane.id && how === "detach") void API.Detach(pane.id);
+    const i = sec.tabs.indexOf(pane);
+    sec.tabs.splice(i, 1);
     pane.dispose();
-    const wasFocus = group.focus === pane;
-    setTree(group, without(group.tree, pane));
-    if (group.panes.length === 0) return removeTab(group);
-    if (wasFocus) group.focus = group.panes[Math.max(0, idx - 1)];
-    if (current === group) activate(group);
-    else render();
-}
-
-function closeTab(group: TabGroup | null | undefined): void {
-    if (!group) return;
-    for (const p of group.panes) {
-        if (p.id) void API.Close(p.id);
-        p.dispose();
-    }
-    group.panes = [];
-    group.tree = null;
-    removeTab(group);
-}
-
-function removeTab(group: TabGroup): void {
-    const idx = tabs.indexOf(group);
-    if (idx < 0) return;
-    group.el.remove();
-    tabs.splice(idx, 1);
-    if (tabs.length === 0) {
+    if (sec.active === pane) sec.active = sec.tabs[i] ?? sec.tabs[i - 1] ?? null;
+    if (allPanes().length === 0) {
+        active = null;
         void Window.Close();
         return;
     }
-    if (current === group) {
-        current = null;
-        activate(tabs[Math.min(idx, tabs.length - 1)]);
+    let next = sec;
+    if (sec.tabs.length === 0) {
+        next = removeSection(sec) ?? sections()[0];
+        layout();
     }
-    render();
+    if (current === sec || active === pane) show(next.active ?? next.tabs[0]);
+    else render();
 }
 
+function closeOthers(pane: Tab): void {
+    const sec = sectionOf(pane);
+    if (!sec) return;
+    for (const t of [...sec.tabs]) if (t !== pane) closePane(t);
+    show(pane);
+}
+
+/** Next/previous tab of the current section. */
 function cycle(delta: number): void {
-    if (!current || tabs.length < 2) return;
-    const i = (tabs.indexOf(current) + delta + tabs.length) % tabs.length;
-    activate(tabs[i]);
+    const n = current.tabs.length;
+    if (n < 2 || !current.active) return;
+    show(current.tabs[(current.tabs.indexOf(current.active) + delta + n) % n]);
+}
+
+/** Next/previous section. */
+function cyclePane(delta: number): void {
+    const all = sections();
+    if (all.length < 2) return;
+    const s = all[(all.indexOf(current) + delta + all.length) % all.length];
+    show(s.active ?? s.tabs[0]);
 }
 
 // ---------------------------------------------------------------- context menus
 
 const KEYS = isMac
-    ? {expand: "⇧⌘X", splitV: "⌘D", splitH: "⇧⌘D", newTab: "⌘T", dup: "⇧⌘T", rename: "⌘R", closePane: "⌘W", closeTab: "⌥⌘W",
+    ? {expand: "⇧⌘X", splitV: "⌘D", splitH: "⇧⌘D", newTab: "⌘T", dup: "⇧⌘T", rename: "⌘R", closePane: "⌘W",
         copy: "⌘C", paste: "⌘V", all: "⌘A", clear: "⌘K", find: "⌘F"}
     : {expand: "Ctrl+Shift+X", splitV: "Ctrl+Shift+E", splitH: "Ctrl+Shift+O", newTab: "Ctrl+Shift+T", dup: "Ctrl+Shift+D", rename: "Ctrl+Shift+R",
-        closePane: "Ctrl+Shift+W", closeTab: "Ctrl+Shift+Alt+W", copy: "Ctrl+Shift+C", paste: "Ctrl+Shift+V",
+        closePane: "Ctrl+Shift+W", copy: "Ctrl+Shift+C", paste: "Ctrl+Shift+V",
         all: "Ctrl+Shift+A", clear: "Ctrl+Shift+K", find: "Ctrl+Shift+F"};
 
-/**
- * Arrange items for a terminal (`pane`) or a whole tab (`group`): Arrange Vertically puts it
- * in a column on the right of everything the current tab shows, Arrange Horizontally in a
- * row at the bottom. Expand (Restore) gives every terminal of `restore` its own tab again.
- */
-function arrangeItems(subject: {pane?: Tab; group?: TabGroup}, restore: TabGroup | null | undefined): MenuItem[] {
-    const pane = subject.pane ?? (subject.group && subject.group === current ? subject.group.focus ?? subject.group.panes[0] : undefined);
-    const ok = subject.group && subject.group !== current ? !!current : canArrange(pane);
-    const hint = ok ? undefined : "There is nothing else to arrange it with: open another tab first.";
-    const keys = pane && pane === active;
-    const run = (dir: "v" | "h") => () => (subject.group && subject.group !== current ? arrangeTab(dir, subject.group) : arrangePane(dir, pane));
+/** Split and merge items for a terminal. */
+function splitItems(pane: Tab, all = true): MenuItem[] {
+    const sec = sectionOf(pane)!;
+    const blocked = splitBlocked(pane);
+    const keys = pane === active;
+    const items: MenuItem[] = [
+        {label: "Split Vertically", shortcut: keys ? KEYS.splitV : undefined, disabled: !!blocked, hint: blocked ?? "This tab in a new section on the right", run: () => split(pane, "v")},
+        {label: "Split Horizontally", shortcut: keys ? KEYS.splitH : undefined, disabled: !!blocked, hint: blocked ?? "This tab in a new section below", run: () => split(pane, "h")},
+    ];
+    if (all) {
+        items.push(
+            {label: "Split to the Left", disabled: !!blocked, hint: blocked ?? "This tab in a new section on the left", run: () => split(pane, "v", true)},
+            {label: "Split Above", disabled: !!blocked, hint: blocked ?? "This tab in a new section above", run: () => split(pane, "h", true)},
+        );
+    }
+    const others = sections().filter((x) => x !== sec);
+    if (others.length > 0) {
+        items.push({label: others.length === 1 ? "Move to the Other Section" : "Move to Next Section",
+            hint: "Or drag the tab onto another section's tabs",
+            run: () => moveTab(pane, sections()[(sections().indexOf(sec) + 1) % sections().length], null)});
+    }
+    if (parentOf(root, sec)) items.push({label: "Merge Section", hint: "Its tabs join the neighbouring section", run: () => merge(sec)});
+    if (sections().length > 1) items.push({label: "Merge All (Restore)", shortcut: KEYS.expand, hint: "Every tab back in a single section", run: mergeAll});
+    return items;
+}
+
+/** Items about the section's size. */
+function sectionItems(sec: Section): MenuItem[] {
+    if (sections().length < 2) return [];
     return [
-        {label: "Arrange Vertically", shortcut: keys ? KEYS.splitV : undefined, disabled: !ok, hint: hint ?? "A column on the right of everything shown", run: run("v")},
-        {label: "Arrange Horizontally", shortcut: keys ? KEYS.splitH : undefined, disabled: !ok, hint: hint ?? "A row below everything shown", run: run("h")},
-        {label: "Expand (Restore)", shortcut: restore === current ? KEYS.expand : undefined, disabled: !restore || restore.panes.length < 2, hint: "Every terminal back in its own tab", run: () => expand(restore)},
+        {label: maximized === sec ? "Restore Section" : "Maximize Section", run: () => toggleMaximize(sec)},
+        {label: "Equalize Sizes", hint: "Every section the same size", run: equalize},
     ];
 }
 
 const refocus = () => !colorsEl && active?.term.focus();
 
-function tabMenu(group: TabGroup, x: number, y: number): void {
-    const names = group.panes.map((p) => label(info(p.id))).join(" · ");
+const detachHint = "Hide it from this window; it keeps running. Get it back from the sidebar or with `ivpt a`.";
+
+/** The menu of a tab in a section's strip. */
+function tabMenu(pane: Tab, x: number, y: number): void {
+    const sec = sectionOf(pane);
+    if (!sec) return;
     showMenu(x, y, [
-        {label: names || "Tab", disabled: true, run: () => {}},
+        {label: label(info(pane.id)), disabled: true, run: () => {}},
         "-",
-        ...arrangeItems({group}, group),
+        ...splitItems(pane),
         "-",
-        {label: group.panes.length > 1 ? `Close (${group.panes.length} terminals)` : "Close", shortcut: group === current ? KEYS.closeTab : undefined, danger: true, run: () => closeTab(group)},
+        ...sectionItems(sec),
+        "-",
+        {label: "Rename…", shortcut: pane === active ? KEYS.rename : undefined, run: () => startRename(pane.id)},
+        {label: "Colours…", run: () => openColors(pane)},
+        {label: "Duplicate", hint: "A new shell in the same folder, in this section", run: () => newTab(info(pane.id)?.cwd ?? "", undefined, sec)},
+        "-",
+        {label: "Detach (Keep Running)", hint: detachHint, run: () => closePane(pane, "detach")},
+        ...(sec.tabs.length > 1 ? [{label: "Close Others", run: () => closeOthers(pane)}] : []),
+        {label: "Close", shortcut: pane === active ? KEYS.closePane : undefined, danger: true, run: () => closePane(pane)},
     ], refocus);
 }
 
+/** The menu inside a terminal. */
 function paneMenu(pane: Tab, x: number, y: number): void {
-    const group = groupOf(pane);
-    if (!group) return;
+    const sec = sectionOf(pane);
+    if (!sec) return;
     showMenu(x, y, [
         {label: "Copy", shortcut: KEYS.copy, disabled: !pane.term.hasSelection(), run: copy},
         {label: "Paste", shortcut: KEYS.paste, run: paste},
         {label: "Select All", shortcut: KEYS.all, run: () => pane.term.selectAll()},
         {label: "Clear Buffer", shortcut: KEYS.clear, run: () => pane.term.clear()},
         "-",
-        ...arrangeItems({pane}, group),
-        ...(group.panes.length > 1 ? [{label: "Move to New Tab", run: () => detach(pane)}] : []),
+        ...splitItems(pane, false),
         "-",
         {label: "Find…", shortcut: KEYS.find, run: openFind},
         {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(pane.id)},
         {label: "Colours…", run: () => openColors(pane)},
         "-",
-        {label: "Detach (Keep Running)", hint: "Hide it from this window; it keeps running. Get it back from the sidebar or with `ivpt a`.", run: () => closePane(pane, "detach")},
-        {label: group.panes.length > 1 ? "Close Pane" : "Close Tab", shortcut: KEYS.closePane, danger: true, run: () => closePane(pane)},
+        {label: "Detach (Keep Running)", hint: detachHint, run: () => closePane(pane, "detach")},
+        {label: "Close", shortcut: KEYS.closePane, danger: true, run: () => closePane(pane)},
     ], refocus);
-}
-
-function cyclePane(delta: number): void {
-    if (!current || !active || current.panes.length < 2) return;
-    const n = current.panes.length;
-    focusPane(current.panes[(current.panes.indexOf(active) + delta + n) % n]);
 }
 
 // ---------------------------------------------------------------- rendering
@@ -523,6 +646,8 @@ function label(s?: SessionInfo): string {
 }
 
 const moreIcon = `<svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>`;
+const restoreIcon = `<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 2.5v11"/></svg>`;
+const plusIcon = `<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>`;
 const closeIcon = `<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
 
 function iconButton(icon: string, title: string, onClick: () => void): HTMLButtonElement {
@@ -538,32 +663,48 @@ function iconButton(icon: string, title: string, onClick: () => void): HTMLButto
     return btn;
 }
 
+/** Where the top-left and top-right controls go: the sections touching those corners. */
+function corner(n: Node, side: "left" | "right"): Section {
+    if (n.kind === "section") return n;
+    if (n.dir === "h") return corner(n.a, side);
+    return corner(side === "left" ? n.a : n.b, side);
+}
+
+/** Sections whose strip runs along the top edge of the window: they drag the window. */
+function topSections(n: Node): Section[] {
+    if (n.kind === "section") return [n];
+    return n.dir === "h" ? topSections(n.a) : [...topSections(n.a), ...topSections(n.b)];
+}
+
 function render(): void {
-    // Tab bar
-    tabsEl.replaceChildren(
-        ...tabs.map((g, i) => {
-            const focus = g.focus ?? g.panes[0];
-            const busy = g !== current && g.panes.some((p) => p.activity || p.bell);
-            const el = document.createElement("div");
-            el.className = "tab" + (g === current ? " active" : "") + (busy ? " activity" : "");
-            el.setAttribute("role", "tab");
-            const count = g.panes.length > 1 ? `<span class="panes" title="${g.panes.length} panes">${isSplit(g.tree) && g.tree.dir === "h" ? "☰" : "◫"}${g.panes.length}</span>` : "";
-            el.innerHTML = `<span class="label"></span>${count}${i < 9 ? `<span class="index">${isMac ? "⌘" : "Alt+"}${i + 1}</span>` : ""}<button class="icon-btn small close" title="Close tab">${closeIcon}</button>`;
-            el.querySelector(".label")!.textContent = label(info(focus?.id ?? ""));
-            el.onmousedown = (e) => {
-                if (e.button === 2) return; // right-click: menu only, stay on the current tab
-                if (e.button === 1) closeTab(g);
-                else if (!(e.target as Element).closest(".close")) activate(g);
-            };
-            el.ondblclick = () => focus && startRename(focus.id);
-            el.oncontextmenu = (e) => {
-                e.preventDefault();
-                tabMenu(g, e.clientX, e.clientY);
-            };
-            el.querySelector<HTMLButtonElement>(".close")!.onclick = () => closeTab(g);
-            return el;
-        }),
-    );
+    // One tab strip per section
+    const everything = allPanes();
+    const top = new Set(topSections(shown()));
+    const left = corner(shown(), "left");
+    const right = corner(shown(), "right");
+    for (const sec of sections()) {
+        sec.el.classList.toggle("top", top.has(sec));
+        sec.strip.classList.toggle("drag", top.has(sec));
+        sec.strip.classList.toggle("top-left", sec === left);
+        const tabs = sec.tabs.map((p) => tabItem(sec, p, everything.indexOf(p)));
+        const add = iconButton(plusIcon, `New tab in this section (${KEYS.newTab})`, () => void newTab("", undefined, sec));
+        add.classList.add("tab-new");
+        const fill = document.createElement("div");
+        fill.className = "strip-fill";
+        const parts: HTMLElement[] = [];
+        if (sec === left) parts.push(sidebarToggle);
+        parts.push(...tabs, add);
+        if (sec === maximized) {
+            const others = sections().length - 1;
+            const restore = iconButton(restoreIcon, "Restore: show the other sections again", () => toggleMaximize(sec));
+            restore.classList.replace("small", "restore");
+            restore.insertAdjacentText("beforeend", `+${others}`);
+            parts.push(restore);
+        }
+        parts.push(fill);
+        if (sec === right) parts.push(settingsOpen);
+        sec.strip.replaceChildren(...parts);
+    }
 
     // Sidebar: this window, in tab and pane order
     listLocal.replaceChildren(...allPanes().map((p) => sessionItem(p.id, p)));
@@ -578,10 +719,69 @@ function render(): void {
     groupBg.hidden = background.length === 0;
     listBg.replaceChildren(...background.map((s) => sessionItem(s.id, undefined, true)));
 
+    saveLayout();
+
     const n = sessions.length;
     $("session-count").textContent = `${n} session${n === 1 ? "" : "s"}`;
 
     void Window.SetTitle(active ? `${label(info(active.id))} — ivpterm` : "ivpterm");
+}
+
+function tabItem(sec: Section, pane: Tab, index: number): HTMLElement {
+    const s = info(pane.id);
+    const busy = pane !== sec.active && (pane.activity || pane.bell);
+    const el = document.createElement("div");
+    el.className = "tab" + (pane === sec.active ? " active" : "") + (busy ? " activity" : "") + (pane.exited ? " exited" : "");
+    el.setAttribute("role", "tab");
+    el.dataset.id = pane.id;
+    el.draggable = renaming !== pane.id;
+    el.ondragstart = (e) => {
+        dragging = pane;
+        e.dataTransfer?.setData("text/plain", pane.id);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+    };
+    el.ondragend = () => {
+        dragging = null;
+        document.querySelectorAll(".strip.drop").forEach((x) => x.classList.remove("drop"));
+    };
+    el.title = [label(s), where(s)].filter(Boolean).join(" — ");
+    el.innerHTML = `<span class="label"></span>${index < 9 ? `<span class="index">${isMac ? "⌘" : "Alt+"}${index + 1}</span>` : ""}<button class="icon-btn small close" title="Close (${KEYS.closePane})">${closeIcon}</button>`;
+    const lbl = el.querySelector<HTMLElement>(".label")!;
+    if (renaming === pane.id && renameIn === "tab") lbl.appendChild(renameInput(pane.id));
+    else lbl.textContent = label(s);
+    el.onmousedown = (e) => {
+        if (e.button === 2 || (e.target as Element).closest(".close, input")) return; // right-click: menu only
+        if (e.button === 1) {
+            e.preventDefault();
+            closePane(pane);
+        } else show(pane);
+    };
+    el.ondblclick = (e) => !(e.target as Element).closest(".close, input") && startRename(pane.id, "tab");
+    el.oncontextmenu = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        tabMenu(pane, e.clientX, e.clientY);
+    };
+    el.querySelector<HTMLButtonElement>(".close")!.onclick = () => closePane(pane);
+    return el;
+}
+
+function renameInput(id: string): HTMLInputElement {
+    const s = info(id);
+    const input = document.createElement("input");
+    input.className = "rename-input";
+    input.value = s?.name || s?.title || "";
+    input.onkeydown = (e) => {
+        if (e.key === "Enter") finishRename(id, input.value);
+        if (e.key === "Escape") finishRename(id, null);
+        e.stopPropagation();
+    };
+    input.onblur = () => finishRename(id, input.value);
+    queueMicrotask(() => {
+        input.focus();
+        input.select();
+    });
+    return input;
 }
 
 function sessionItem(id: string, tab?: Tab, background = false): HTMLLIElement {
@@ -605,18 +805,8 @@ function sessionItem(id: string, tab?: Tab, background = false): HTMLLIElement {
     }
     meta.title = s?.remote ? `Connected to ${s.remote} (local folder: ${s.cwd})` : s?.cwd ?? "";
 
-    if (renaming === id) {
-        const input = document.createElement("input");
-        input.className = "rename-input";
-        input.value = s?.name || s?.title || "";
-        input.onkeydown = (e) => {
-            if (e.key === "Enter") finishRename(id, input.value);
-            if (e.key === "Escape") finishRename(id, null);
-            e.stopPropagation();
-        };
-        input.onblur = () => finishRename(id, input.value);
-        title.appendChild(input);
-        queueMicrotask(() => input.select());
+    if (renaming === id && renameIn === "sidebar") {
+        title.appendChild(renameInput(id));
     } else {
         title.textContent = label(s);
     }
@@ -648,21 +838,19 @@ function sessionMenu(id: string, tab: Tab | undefined, background: boolean, x: n
         run: () => (tab ? closePane(tab) : void API.Close(id))};
     let items: MenuItem[];
     if (tab) {
-        const group = groupOf(tab);
         items = [
             {label: "Show", run: () => focusPane(tab)},
-            {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(id)},
+            {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(id, "sidebar")},
             {label: "Colours…", run: () => openColors(tab)},
             "-",
-            ...arrangeItems({pane: tab}, group).filter((i) => i === "-" || !i.disabled),
-            ...(group && group.panes.length > 1 ? [{label: "Move to New Tab", run: () => detach(tab)}] : []),
+            ...splitItems(tab),
             "-",
-            {label: "Detach (Keep Running)", hint: "Hide it from this window; it keeps running. Get it back from the sidebar or with `ivpt a`.", run: () => closePane(tab, "detach")},
+            {label: "Detach (Keep Running)", hint: detachHint, run: () => closePane(tab, "detach")},
             close,
         ];
     } else if (background) {
         items = [
-            {label: "Open in New Tab", run: () => s && newTab("", s)},
+            {label: "Open in This Window", hint: "As a tab of the current section", run: () => s && newTab("", s)},
             {label: "Rename…", run: () => startRename(id)},
             "-",
             close,
@@ -678,10 +866,12 @@ function sessionMenu(id: string, tab: Tab | undefined, background: boolean, x: n
     showMenu(x, y, items, refocus);
 }
 
-function startRename(id: string): void {
+/** Renames a session in place: in its tab, or in the sidebar. */
+function startRename(id: string, where: "tab" | "sidebar" = findPane(id) ? "tab" : "sidebar"): void {
     if (!id) return;
-    if (!prefs.sidebarVisible) toggleSidebar();
+    if (where === "sidebar" && !prefs.sidebarVisible) toggleSidebar();
     renaming = id;
+    renameIn = where;
     render();
 }
 
@@ -946,7 +1136,7 @@ function setupSettings(): void {
     fontSelect.onchange = () => updatePrefs({fontFamily: fontSelect.value});
     fontCustom.oninput = () => updatePrefs({customFont: fontCustom.value});
     sizeInput.oninput = () => setFontSize(Number(sizeInput.value));
-    $("settings-open").onclick = openSettings;
+    settingsOpen.onclick = openSettings;
     $("settings-close").onclick = closeSettings;
     $("settings-done").onclick = closeSettings;
     $("settings-reset").onclick = () => updatePrefs({
@@ -1079,12 +1269,15 @@ async function paste(): Promise<void> {
 const actions: Record<string, () => unknown> = {
     "new-tab": () => newTab(),
     "duplicate-tab": () => newTab(active ? info(active.id)?.cwd ?? "" : ""),
-    "close-tab": () => closeTab(current),
+    "close-tab": () => closePane(active ?? undefined),
     "close-pane": () => closePane(active ?? undefined),
     "detach-pane": () => closePane(active ?? undefined, "detach"),
-    "split-vertical": () => arrangePane("v"),
-    "split-horizontal": () => arrangePane("h"),
-    "expand": () => expand(current),
+    "split-vertical": () => split(active, "v"),
+    "split-horizontal": () => split(active, "h"),
+    "expand": mergeAll,
+    "merge-section": () => merge(current),
+    "maximize-section": () => toggleMaximize(current),
+    "equalize": equalize,
     "next-pane": () => cyclePane(1),
     "prev-pane": () => cyclePane(-1),
     "rename-tab": () => active && startRename(active.id),
@@ -1103,7 +1296,10 @@ const actions: Record<string, () => unknown> = {
     "next-tab": () => cycle(1),
     "prev-tab": () => cycle(-1),
 };
-for (let i = 1; i <= 9; i++) actions[`select-tab-${i}`] = () => activate(i === 9 ? tabs[tabs.length - 1] : tabs[i - 1]);
+for (let i = 1; i <= 9; i++) actions[`select-tab-${i}`] = () => {
+    const all = allPanes();
+    show(i === 9 ? all[all.length - 1] : all[i - 1]);
+};
 
 // ---------------------------------------------------------------- boot
 
@@ -1134,7 +1330,7 @@ async function boot(): Promise<void> {
             return;
         }
         tab.write(decoder(data));
-        if (!current?.panes.includes(tab) && !tab.activity && Date.now() > (quietUntil.get(tab) ?? 0)) {
+        if (sectionOf(tab)?.active !== tab && !tab.activity && Date.now() > (quietUntil.get(tab) ?? 0)) {
             tab.activity = true;
             render();
         }
@@ -1172,12 +1368,8 @@ async function boot(): Promise<void> {
         }
     });
 
-    $("sidebar-toggle").onclick = toggleSidebar;
+    sidebarToggle.onclick = toggleSidebar;
     $("sidebar-new").onclick = () => newTab();
-    $("tab-new").onclick = () => newTab();
-    $("tabbar").ondblclick = (e) => {
-        if (e.target === e.currentTarget || (e.target as Element).classList.contains("tabbar-fill")) void newTab();
-    };
     $("find-next").onclick = () => find();
     $("find-prev").onclick = () => find(true);
     $("find-close").onclick = closeFind;
@@ -1186,7 +1378,8 @@ async function boot(): Promise<void> {
         if (e.key === "Escape") closeFind();
     };
 
-    new ResizeObserver(() => current?.panes.forEach((p) => p.refit())).observe(terminalsEl);
+    new ResizeObserver(() => sections().forEach((s) => s.active?.refit())).observe(terminalsEl);
+    layout();
 
     sessions = ((await API.List()) ?? []) as SessionInfo[];
     // Sessions still running from before (the app was quit or its windows closed):
@@ -1194,7 +1387,12 @@ async function boot(): Promise<void> {
     const running = ((await API.ClaimRunning(windowName)) ?? []) as SessionInfo[];
     if (running.length === 0) await newTab();
     for (const s of running) await newTab("", s);
-    if (running.length > 0) activate(tabs[0]);
+    if (running.length > 0) {
+        show(allPanes()[0]);
+        restoreLayout();
+    }
+    restoring = false;
+    saveLayout();
 }
 
 void boot();

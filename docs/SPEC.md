@@ -160,25 +160,28 @@ the app and can be reached over SSH.
 - **New Window** opens a fresh window with one tab in `$HOME`.
 - **New Tab** opens a tab in `$HOME`; **Duplicate Tab** opens one in the current tab's cwd.
 - Closing the last tab closes the window. Closing a window kills its shells.
-- **Arranging terminals.** A tab shows one terminal or several, laid out as a tree: each
-  node puts its children side by side or one above the other, with draggable dividers.
-  Arranging never starts a new shell. The rule is always the same:
-  1. take terminal F out of wherever it is (a node left with one child collapses);
-  2. everything the current tab shows stays as it is, as one block R;
-  3. **Arrange Vertically** makes `[R | F]`: F is a full-height column on the right;
-     **Arrange Horizontally** makes `[R / F]`: F is a full-width row at the bottom.
-  Each side gets room in proportion to the terminals it holds. F is the focused terminal
-  (menu bar, shortcut, terminal menu), the terminal of a sidebar entry, or a whole other tab
-  from that tab's right-click menu (it comes in with its own layout). A terminal alone in the
-  current tab brings in the next tab (the previous one if it is the last).
-  - 1 terminal: nothing to arrange (greyed out).
-  - 2 (A, B): `A | B` or `A / B`.
-  - 3 (A | B, then C below): `[A | B] / C`; then arranging A vertically gives `[B / C] | A`.
-  - n: the same rule, one level at a time.
-  **Expand (Restore)** (⇧⌘X / Ctrl+Shift+X) gives every terminal of the tab its own tab
-  again, in the order they were opened. *Move to New Tab* (terminal menu) takes out one.
-  Close Pane closes the focused terminal; Close Tab closes all of them. Unfocused terminals
-  are slightly dimmed; the tab shows how many it holds (◫ / ☰ by the outer direction).
+- **Sections.** The terminal area is a tree of *sections*, as in VS Code and Brainy-Dev.
+  A section has its own strip of tabs and shows one of them; a split node puts two parts
+  side by side (`v`) or one above the other (`h`), with a draggable divider (ratio
+  0.15–0.85, double-click for 50/50). Nothing here starts or ends a shell.
+  - **Split Vertically / Horizontally** (⌘D / ⇧⌘D, Ctrl+Shift+E / O, tab and terminal
+    menus) moves a tab out of its section into a new section on the right / below, half
+    and half. *Split to the Left* / *Split Above* do the same on the other side. It needs
+    another tab left in the section, and there are at most 4 sections; otherwise the items
+    are greyed out with the reason.
+    - 2 tabs `[A B]`, split B vertically → `[A] | [B]`, each with its own strip.
+    - `[A] | [B C]`, split C horizontally → `[A] | ([B] / [C])`.
+  - **Move to the Other / Next Section**, or drag a tab onto another strip (also to reorder).
+    A section left without tabs closes and its neighbour takes the room.
+  - **Merge Section** gives its tabs to the neighbouring section; **Merge All (Restore)**
+    (⇧⌘X / Ctrl+Shift+X) puts every tab back in a single section.
+  - **Maximize Section** shows it alone (its strip shows `+N` to restore);
+    **Equalize Sizes** gives every section the same room.
+  - The current section's active tab is underlined; the other sections are dimmed.
+    *Select Next/Previous Section* (⌘] / ⌘[, Ctrl+Shift+PgDn/PgUp) moves between sections,
+    next/previous tab stays in the section, ⌘1…⌘9 counts tabs across all sections.
+  - The arrangement is saved (session ids, in local storage) and put back when the app
+    reopens; sessions that are gone leave their sections out.
 - **Per-session colours.** Each session (pane) can override the Settings font colour and
   background, from the terminal or tab menu (*Colours…*), the palette button on its sidebar
   item, or View ▸ Session Colours…. The panel offers *Default* (follow Settings), the phosphor
@@ -189,11 +192,13 @@ the app and can be reached over SSH.
   live as long as the session (they are not yet restored on relaunch).
 - **Context menus** (right-click, or Ctrl+click on macOS), themed like the app and keyboard
   navigable (↑ ↓ Enter Esc):
-  - *Tab*: the names of its sessions, Arrange Vertically, Arrange Horizontally, Expand
-    (Restore), Close. Right-clicking a tab does not switch to it, so it is arranged next
-    to what you are looking at.
+  - *Tab*: its name, Split Vertically, Split Horizontally, Split to the Left, Split Above,
+    Move to the Other Section, Merge Section, Merge All (Restore), Maximize/Restore Section,
+    Equalize Sizes, Rename…, Colours…, Duplicate, Detach (Keep Running), Close Others,
+    Close. Right-clicking a tab does not switch to it. Double-click renames in place,
+    middle-click closes, `+` opens a tab in that section.
   - *Terminal*: Copy (when there is a selection), Paste, Select All, Clear Buffer, the
-    arrange items, Move to New Tab, Find…, Rename…, Colours…, Detach, Close Pane.
+    split items, Find…, Rename…, Colours…, Detach, Close.
 - On macOS, closing the last window keeps the app running (like Terminal.app);
   clicking the Dock icon opens a new window. On Windows/Linux the app exits.
 - Shells get a UTF-8 locale: when `LANG`/`LC_*` are missing (always the case for an app

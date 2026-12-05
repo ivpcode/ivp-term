@@ -48,7 +48,7 @@ button { font: inherit; color: inherit; }
    top-left corner. Everything in that corner moves right to leave them room. */
 .app.is-mac { --tabbar-h: 40px; --traffic-lights: 78px; }
 .app.is-mac .sidebar-head { padding-left: var(--traffic-lights); }
-.app.is-mac.sidebar-hidden .tabbar { padding-left: var(--traffic-lights); }
+.app.is-mac.sidebar-hidden .strip.top-left.drag { padding-left: var(--traffic-lights); }
 
 .sidebar-head {
     height: var(--tabbar-h);
@@ -100,7 +100,8 @@ button { font: inherit; color: inherit; }
 /* ---------- Workspace ---------- */
 .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 
-.tabbar {
+/* Each section has its own strip of tabs. */
+.strip {
     height: var(--tabbar-h);
     flex: none;
     display: flex;
@@ -111,11 +112,14 @@ button { font: inherit; color: inherit; }
     border-bottom: 1px solid var(--border);
     transition: padding-left .18s ease;
 }
-.tabbar-fill { flex: 1; align-self: stretch; }
-.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
-.tabs::-webkit-scrollbar { display: none; }
+.strip { overflow-x: auto; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.strip.drag .tab, .strip.drag .icon-btn, .strip.drag input { --wails-draggable: no-drag; }
+.icon-btn.restore { width: auto; padding: 0 6px; gap: 4px; display: inline-flex; align-items: center; font-size: 11px; color: var(--accent); }
+.strip.drop { box-shadow: inset 0 0 0 2px var(--accent); }
+.strip-fill { flex: 1; align-self: stretch; min-width: 24px; }
 .tab {
-    display: flex; align-items: center; gap: 6px;
+    display: flex; align-items: center; gap: 6px; flex: none;
     height: 28px; max-width: 220px; min-width: 90px;
     padding: 0 6px 0 10px;
     border-radius: 6px;
@@ -130,6 +134,11 @@ button { font: inherit; color: inherit; }
 .tab .close { opacity: 0; }
 .tab:hover .close, .tab.active .close { opacity: 1; }
 .tab.activity .label::after { content: " •"; color: var(--accent); }
+.tab.exited .label { text-decoration: line-through; opacity: .7; }
+.tab .rename-input { width: 100%; }
+/* The current section's active tab is marked; the others' only dimly. */
+.section.current .tab.active { box-shadow: inset 0 -2px 0 var(--accent); }
+.terminals.multi .section:not(.current) .tab.active { background: var(--bg-hover); }
 
 .icon-btn {
     display: inline-grid; place-items: center;
@@ -142,20 +151,20 @@ button { font: inherit; color: inherit; }
 .icon-btn.small { width: 18px; height: 18px; }
 .icon-btn.small svg { width: 10px; height: 10px; }
 
-.terminals { flex: 1; position: relative; min-height: 0; }
-/* A tab holds a tree of panes: .split.v lays its children out in a row, .split.h in a column. */
-.tabgroup { position: absolute; inset: 0; display: flex; visibility: hidden; }
-.tabgroup.active { visibility: visible; }
+/* A tree of sections: .split.v lays its two parts out in a row, .split.h in a column. */
+.terminals { flex: 1; position: relative; min-height: 0; display: flex; }
 .split { display: flex; min-width: 0; min-height: 0; }
 .split.h { flex-direction: column; }
-.term { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; padding: 6px 0 0 10px; background: var(--bg); }
-.tabgroup.multi .term:not(:focus-within) .xterm-screen { opacity: .72; }
+.section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.section-body { flex: 1; position: relative; min-height: 0; background: var(--bg); }
+.term { position: absolute; inset: 0; padding: 6px 0 0 10px; background: var(--bg); visibility: hidden; }
+.term.shown { visibility: visible; }
+.terminals.multi .section:not(.current) .xterm-screen { opacity: .72; }
 .divider { flex: 0 0 5px; background: var(--border); cursor: col-resize; position: relative; z-index: 6; }
 .split.h > .divider { cursor: row-resize; }
 .divider:hover, .divider.dragging { background: var(--accent); }
 body.resizing-v, body.resizing-v * { cursor: col-resize !important; user-select: none; }
 body.resizing-h, body.resizing-h * { cursor: row-resize !important; user-select: none; }
-.tab .panes { font-size: 10px; color: var(--fg-dim); }
 .term .xterm { height: 100%; }
 .term .xterm-viewport { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.15) transparent; }
 .term.exited::after {
