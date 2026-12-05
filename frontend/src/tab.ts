@@ -30,6 +30,8 @@ export class Tab {
     readonly fit = new FitAddon();
     readonly search = new SearchAddon();
     exited = false;
+    /** Per-session overrides of the Settings colours; "" means "use the default". */
+    colors = {fg: "", bg: ""};
     activity = false;
     bell = false;
 

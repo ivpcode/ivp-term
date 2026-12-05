@@ -35,6 +35,7 @@ looks good doing it, and runs the same on macOS, Windows and Linux.
   ⌘1…⌘9, next/previous tab.
 - ◫ **Split panes** — split a tab vertically (side by side) or horizontally (stacked).
   The first split picks the direction and the next ones follow it; drag the dividers to resize.
+- 🎨 **Per-session colours** — give any terminal its own font and background colour (presets or any colour) on top of the Settings defaults: right-click ▸ Colours…, the palette icon in the sidebar, or View ▸ Session Colours….
 - 🖱️ **Right-click menus** on tabs (split, duplicate, rename, move, close others…) and inside the terminal (copy, paste, clear, split, find).
 - 🍔 **A complete native menu bar** — Shell, Edit, View, Window, Help, with platform-correct
   shortcuts (⌘ on macOS, Ctrl+Shift on Windows/Linux, so `^C` stays yours).

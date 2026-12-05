@@ -175,3 +175,31 @@ export function fontStack(id: string, custom: string): string {
     const f = FONTS.find((x) => x.id === id);
     return f ? `${f.css}, ${FALLBACK}` : FALLBACK;
 }
+
+/** Relative luminance (0 = black, 1 = white) of a #rrggbb colour. */
+export function luminance(hex: string): number {
+    const m = /^#?([0-9a-f]{6})/i.exec(hex);
+    if (!m) return 0;
+    const n = parseInt(m[1], 16);
+    const ch = (v: number) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * ch((n >> 16) & 255) + 0.7152 * ch((n >> 8) & 255) + 0.0722 * ch(n & 255);
+}
+
+/** Font colours offered per session, after the phosphor presets. */
+export const SESSION_FG = ["#33ff66", "#ffb000", "#e6edf2", "#7dffb0", "#ff8a1f", "#7fd8ff", "#ff6b7a", "#d7a6ff", "#ffe66b", "#1d2129"];
+
+/** Background colours offered per session. */
+export const SESSION_BG: {color: string; name: string}[] = [
+    {color: "#000000", name: "Black"},
+    {color: "#0b1a10", name: "Phosphor green"},
+    {color: "#1c1406", name: "Amber glass"},
+    {color: "#0a1528", name: "Navy"},
+    {color: "#1e1f24", name: "Graphite"},
+    {color: "#2a0e18", name: "Burgundy"},
+    {color: "#12241f", name: "Deep teal"},
+    {color: "#f5f1e6", name: "Paper"},
+    {color: "#ffffff", name: "White"},
+];

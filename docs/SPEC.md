@@ -129,6 +129,15 @@ to the DOM renderer when WebGL is unavailable).
   dragged. Closing panes until one is left frees the direction again. Close Pane closes the
   focused pane (and the tab with its last pane); Close Tab closes every pane of the tab.
   Unfocused panes are slightly dimmed; the tab shows the pane count (◫ row, ☰ column).
+- **Per-session colours.** Each session (pane) can override the Settings font colour and
+  background, from the terminal or tab menu (*Colours…*), the palette button on its sidebar
+  item, or View ▸ Session Colours…. The panel offers *Default* (follow Settings), the phosphor
+  presets plus a few more, background presets (black, phosphor green, amber glass, navy,
+  graphite, burgundy, deep teal, paper, white) and a free colour picker for each, with a live
+  preview and *Reset to defaults*. A custom background with no custom font colour picks a
+  readable text colour automatically. Glow, scanlines and monochrome still apply. A
+  recoloured session gets a colour bar in the sidebar and an underline on its tab. Colours
+  live as long as the session (they are not yet restored on relaunch).
 - **Context menus** (right-click, or Ctrl+click on macOS), themed like the app and keyboard
   navigable (↑ ↓ Enter Esc):
   - *Tab*: Split Vertically / Horizontally (the direction the tab is locked to stays enabled,

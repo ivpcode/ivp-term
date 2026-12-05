@@ -185,6 +185,7 @@ func (a *App) buildMenu() *application.Menu {
 	// View
 	view := menu.AddSubmenu("View")
 	view.Add("Settings…").SetAccelerator("CmdOrCtrl+,").OnClick(a.action("settings"))
+	view.Add("Session Colours…").OnClick(a.action("session-colors"))
 	view.AddSeparator()
 	view.Add("Toggle Sidebar").SetAccelerator(key("S")).OnClick(a.action("toggle-sidebar"))
 	view.AddSeparator()

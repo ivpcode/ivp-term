@@ -6,7 +6,7 @@ import {TerminalService as API} from "../bindings/github.com/ivpcode/ivp-term";
 import {Tab} from "./tab";
 import {closeMenu, showMenu, type MenuItem} from "./contextmenu";
 import {DEFAULT_FONT_SIZE, PREFS_KEY, defaults, loadPrefs, savePrefs} from "./prefs";
-import {FONTS, PHOSPHORS, SCHEMES, applyUi, fontStack, getScheme, monochrome, type Scheme} from "./theme";
+import {FONTS, PHOSPHORS, SCHEMES, SESSION_BG, SESSION_FG, applyUi, fontStack, getScheme, luminance, monochrome, type Scheme} from "./theme";
 import type {TabLook} from "./tab";
 import {Events, type DataEvent, type ExitEvent, type SessionInfo, type TargetEvent} from "./types";
 
@@ -280,7 +280,7 @@ function splitItems(group: TabGroup): MenuItem[] {
     ];
 }
 
-const refocus = () => active?.term.focus();
+const refocus = () => !colorsEl && active?.term.focus();
 
 function tabMenu(group: TabGroup, x: number, y: number): void {
     const i = tabs.indexOf(group);
@@ -291,6 +291,7 @@ function tabMenu(group: TabGroup, x: number, y: number): void {
         {label: "New Tab", shortcut: KEYS.newTab, run: () => newTab()},
         {label: "Duplicate Tab", shortcut: KEYS.dup, run: () => newTab(info(focus?.id ?? "")?.cwd ?? "")},
         {label: "Rename…", shortcut: KEYS.rename, run: () => focus && startRename(focus.id)},
+        {label: group.panes.length > 1 ? "Colours of This Pane…" : "Colours…", run: () => openColors(focus)},
         "-",
         {label: "Move Tab Left", disabled: i <= 0, run: () => moveTab(group, -1)},
         {label: "Move Tab Right", disabled: i >= tabs.length - 1, run: () => moveTab(group, 1)},
@@ -314,6 +315,7 @@ function paneMenu(pane: Tab, x: number, y: number): void {
         "-",
         {label: "Find…", shortcut: KEYS.find, run: openFind},
         {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(pane.id)},
+        {label: "Colours…", run: () => openColors(pane)},
         "-",
         {label: group.panes.length > 1 ? "Close Pane" : "Close Tab", shortcut: KEYS.closePane, danger: true, run: () => closePane(pane)},
     ], refocus);
@@ -339,6 +341,7 @@ function label(s?: SessionInfo): string {
 }
 
 const closeIcon = `<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
+const paletteIcon = `<svg viewBox="0 0 16 16"><path d="M8 2.5a5.5 5.5 0 1 0 0 11c.8 0 1.2-.5 1.2-1.1 0-.7-.6-1-.6-1.6 0-.6.5-1 1.1-1h1.4a2.4 2.4 0 0 0 2.4-2.4C13.5 4.8 11.1 2.5 8 2.5z"/><circle cx="5.3" cy="7" r=".6"/><circle cx="7.6" cy="5" r=".6"/><circle cx="10.4" cy="5.6" r=".6"/></svg>`;
 const pencilIcon = `<svg viewBox="0 0 16 16"><path d="M10.5 3.5l2 2L6 12H4v-2z"/></svg>`;
 
 function iconButton(icon: string, title: string, onClick: () => void): HTMLButtonElement {
@@ -366,6 +369,10 @@ function render(): void {
             const count = g.panes.length > 1 ? `<span class="panes" title="${g.panes.length} panes">${g.dir === "h" ? "☰" : "◫"}${g.panes.length}</span>` : "";
             el.innerHTML = `<span class="label"></span>${count}${i < 9 ? `<span class="index">${isMac ? "⌘" : "Alt+"}${i + 1}</span>` : ""}<button class="icon-btn small close" title="Close tab">${closeIcon}</button>`;
             el.querySelector(".label")!.textContent = label(info(focus?.id ?? ""));
+            if (focus && (focus.colors.fg || focus.colors.bg)) {
+                el.classList.add("tinted");
+                el.style.setProperty("--tint-fg", tint(focus));
+            }
             el.onmousedown = (e) => {
                 if (e.button === 1) closeTab(g);
                 else if (!(e.target as Element).closest(".close")) activate(g);
@@ -429,9 +436,21 @@ function sessionItem(id: string, tab?: Tab): HTMLLIElement {
     const actions = document.createElement("span");
     actions.className = "actions";
     actions.appendChild(iconButton(pencilIcon, "Rename", () => startRename(id)));
+    if (tab) actions.appendChild(iconButton(paletteIcon, "Colours", () => openColors(tab)));
     if (tab) actions.appendChild(iconButton(closeIcon, "Close", () => closePane(tab)));
     li.appendChild(actions);
     li.ondblclick = () => startRename(id);
+    if (tab && (tab.colors.bg || tab.colors.fg)) {
+        li.classList.add("tinted");
+        li.style.setProperty("--tint-fg", tint(tab));
+    }
+    if (tab) {
+        li.oncontextmenu = (e) => {
+            e.preventDefault();
+            focusPane(tab);
+            paneMenu(tab, e.clientX, e.clientY);
+        };
+    }
     li.onclick = () => (tab ? focusPane(tab) : void API.Focus(id));
     return li;
 }
@@ -507,12 +526,21 @@ function closeFind(): void {
 
 // ---------------------------------------------------------------- menu actions
 
-function look(): TabLook {
+/** The terminal look for a pane: Settings defaults plus the pane's own colours. */
+function look(pane?: Tab): TabLook {
     const scheme = getScheme(prefs.scheme);
     let theme = {...scheme.term};
-    const fg = prefs.fgColor || String(scheme.term.foreground);
-    if (prefs.fgColor) theme.foreground = theme.cursor = prefs.fgColor;
-    if (prefs.mono) theme = {...theme, ...monochrome(String(scheme.term.background), fg)};
+    const own = pane?.colors ?? {fg: "", bg: ""};
+    const bg = own.bg || String(scheme.term.background);
+    let fgSet = own.fg || prefs.fgColor;
+    // A custom background with no custom font colour: keep the text readable.
+    if (own.bg && !own.fg && Math.abs(luminance(bg) - luminance(fgSet || String(scheme.term.foreground))) < 0.3) {
+        fgSet = luminance(bg) > 0.5 ? "#1d2129" : "#e6e8ec";
+    }
+    const fg = fgSet || String(scheme.term.foreground);
+    if (own.bg) theme.background = theme.cursorAccent = bg;
+    if (fgSet) theme.foreground = theme.cursor = fgSet;
+    if (prefs.mono) theme = {...theme, ...monochrome(bg, fg)};
     // Glow: transparent canvas over the container's background, so the
     // drop-shadow follows the glyphs instead of outlining the whole rectangle.
     if (prefs.crt) theme.background = "rgba(0,0,0,0)";
@@ -521,6 +549,32 @@ function look(): TabLook {
         fontFamily: fontStack(prefs.fontFamily, prefs.customFont),
         theme,
     };
+}
+
+/** The colour that marks a recoloured session in the sidebar and tab bar: whichever of
+ *  its font and background colours stands out against the chrome. */
+function tint(pane: Tab): string {
+    const fg = String(look(pane).theme.foreground).slice(0, 7);
+    const chrome = luminance(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#0e1016");
+    if (!pane.colors.bg) return fg;
+    return Math.abs(luminance(fg) - chrome) >= Math.abs(luminance(pane.colors.bg) - chrome) ? fg : pane.colors.bg;
+}
+
+/** Applies a pane's look, including the container background and glow it sits on. */
+function applyPaneLook(pane: Tab): void {
+    const l = look(pane);
+    pane.setLook(l);
+    const s = pane.el.style;
+    if (pane.colors.bg) s.setProperty("--bg", pane.colors.bg);
+    else s.removeProperty("--bg");
+    const fg = String(l.theme.foreground ?? "").slice(0, 7);
+    if (pane.colors.fg || pane.colors.bg) {
+        s.setProperty("--glow", fg);
+        s.setProperty("--glow-soft", `${fg}66`);
+    } else {
+        s.removeProperty("--glow");
+        s.removeProperty("--glow-soft");
+    }
 }
 
 /** Applies the current prefs to the chrome and every terminal in this window. */
@@ -533,8 +587,120 @@ function applyLook(): void {
     root.classList.toggle("crt", prefs.crt);
     root.style.setProperty("--glow", glow);
     root.style.setProperty("--glow-soft", `${glow}66`);
-    const l = look();
-    allPanes().forEach((p) => p.setLook(l));
+    allPanes().forEach(applyPaneLook);
+}
+
+// ---------------------------------------------------------------- session colours
+
+let colorsEl: HTMLElement | null = null;
+
+function swatch(color: string, title: string, selected: boolean, onPick: () => void, cls = ""): HTMLButtonElement {
+    const b = document.createElement("button");
+    b.className = `swatch ${cls}`.trim();
+    b.title = title;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(selected));
+    b.setAttribute("aria-label", title);
+    if (color) b.style.background = color;
+    b.onclick = onPick;
+    return b;
+}
+
+function closeColors(): void {
+    colorsEl?.remove();
+    colorsEl = null;
+    active?.term.focus();
+}
+
+/** Opens the colour panel for one session: font and background over the Settings defaults. */
+function openColors(target: Tab | null | undefined): void {
+    if (!target) return;
+    const pane: Tab = target;
+    closeMenu();
+    colorsEl?.remove();
+    const el = document.createElement("div");
+    el.className = "modal-backdrop";
+    el.innerHTML = `
+        <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="colors-title">
+            <header class="modal-head">
+                <h2 id="colors-title"></h2>
+                <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+            </header>
+            <div class="modal-body">
+                <p class="note">Only this session. Everything you leave on <b>Default</b> follows Settings.</p>
+                <section class="field"><span class="label">Font colour</span><div class="swatches" data-fg role="radiogroup"></div></section>
+                <section class="field"><span class="label">Background</span><div class="swatches" data-bg role="radiogroup"></div></section>
+                <pre class="preview session-preview"></pre>
+            </div>
+            <footer class="modal-foot">
+                <button class="btn" data-reset>Reset to defaults</button>
+                <button class="btn primary" data-close>Done</button>
+            </footer>
+        </div>`;
+    document.body.appendChild(el);
+    colorsEl = el;
+
+    const set = (patch: Partial<Tab["colors"]>) => {
+        pane.colors = {...pane.colors, ...patch};
+        applyPaneLook(pane);
+        draw();
+        render();
+    };
+
+    const picker = (value: string, title: string, onInput: (v: string) => void, selected: boolean) => {
+        const label = document.createElement("label");
+        label.className = "swatch custom";
+        label.title = title;
+        label.setAttribute("aria-checked", String(selected));
+        if (selected) label.style.background = value;
+        const input = document.createElement("input");
+        input.type = "color";
+        input.value = value || "#808080";
+        input.setAttribute("aria-label", title);
+        input.oninput = () => onInput(input.value);
+        label.appendChild(input);
+        return label;
+    };
+
+    function draw(): void {
+        const name = label(info(pane.id));
+        el.querySelector("#colors-title")!.textContent = `Colours — ${name}`;
+        const {fg, bg} = pane.colors;
+        const fgList = Array.from(new Set([...PHOSPHORS.map((p) => p.color), ...SESSION_FG]));
+        const fgOther = !!fg && !fgList.includes(fg);
+        el.querySelector("[data-fg]")!.replaceChildren(
+            swatch("", "Default (from Settings)", !fg, () => set({fg: ""}), "default"),
+            ...fgList.map((c) => swatch(c, PHOSPHORS.find((p) => p.color === c)?.name ?? c, fg === c, () => set({fg: c}))),
+            picker(fg, "Pick any font colour…", (v) => set({fg: v}), fgOther),
+        );
+        const bgOther = !!bg && !SESSION_BG.some((b) => b.color === bg);
+        el.querySelector("[data-bg]")!.replaceChildren(
+            swatch("", "Default (from Settings)", !bg, () => set({bg: ""}), "default"),
+            ...SESSION_BG.map((b) => swatch(b.color, b.name, bg === b.color, () => set({bg: b.color}))),
+            picker(bg, "Pick any background…", (v) => set({bg: v}), bgOther),
+        );
+        const t = look(pane).theme;
+        const pre = el.querySelector<HTMLElement>(".session-preview")!;
+        pre.style.background = pane.colors.bg || getComputedStyle(document.documentElement).getPropertyValue("--bg");
+        pre.style.color = String(t.foreground);
+        pre.style.fontFamily = fontStack(prefs.fontFamily, prefs.customFont);
+        pre.textContent = `you@mac ~/dev/ivp-term ❯ echo "${name}"\n${name}\n> >> => __ -- ~ | {} []`;
+    }
+    draw();
+
+    el.onmousedown = (e) => {
+        if (e.target === el) closeColors();
+    };
+    el.querySelectorAll<HTMLButtonElement>("[data-close]").forEach((b) => (b.onclick = closeColors));
+    el.querySelector<HTMLButtonElement>("[data-reset]")!.onclick = () => set({fg: "", bg: ""});
+    el.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            e.preventDefault();
+            closeColors();
+        }
+        e.stopPropagation();
+    });
+    el.querySelector<HTMLButtonElement>(".swatch[aria-checked=true]")?.focus();
 }
 
 function updatePrefs(patch: Partial<typeof prefs>): void {
@@ -705,6 +871,7 @@ const actions: Record<string, () => unknown> = {
     "next-pane": () => cyclePane(1),
     "prev-pane": () => cyclePane(-1),
     "rename-tab": () => active && startRename(active.id),
+    "session-colors": () => openColors(active),
     "copy": copy,
     "paste": paste,
     "select-all": () => active?.term.selectAll(),

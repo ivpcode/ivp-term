@@ -256,3 +256,22 @@ html.crt .term::before {
 .ctx-key { font-size: 11.5px; color: var(--fg-dim); }
 .ctx-item:focus:not(:disabled) .ctx-key { color: rgba(255,255,255,.8); }
 .ctx-menu .sep { height: 1px; margin: 4px 6px; background: var(--border); }
+
+/* Per-session colours */
+.session.tinted { box-shadow: inset 3px 0 0 var(--tint-fg); }
+.tab.tinted { box-shadow: inset 0 -2px 0 var(--tint-fg); }
+.modal.small { width: min(460px, calc(100vw - 48px)); }
+.modal .note { margin: 0; font-size: 12px; color: var(--fg-dim); }
+.swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.swatch {
+    position: relative; width: 28px; height: 28px; padding: 0; flex: none;
+    border-radius: 7px; border: 1px solid rgba(128,128,128,.35); cursor: pointer;
+}
+.swatch[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch.default {
+    background: linear-gradient(135deg, var(--bg) 50%, var(--fg) 50%) !important;
+}
+.swatch.default::after { content: "A"; position: absolute; inset: 0; display: grid; place-items: center; font: 600 11px var(--ui-font); color: var(--accent); }
+.swatch.custom { display: grid; place-items: center; background: conic-gradient(#ff6b7a, #ffe66b, #33ff66, #7fd8ff, #d7a6ff, #ff6b7a); }
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.session-preview { font-size: 13px; }

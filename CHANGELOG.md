@@ -6,6 +6,15 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-05
+
+### Added
+- **Per-session colours**: any terminal can have its own font and background colour on top
+  of the Settings defaults (presets or a colour picker, live preview, reset). Open it with
+  right-click ▸ Colours…, the palette icon on a sidebar item, or View ▸ Session Colours….
+  Recoloured sessions are marked in the sidebar and tab bar.
+- Right-click on a sidebar session opens the terminal menu.
+
 ## [0.1.7] - 2026-12-05
 
 ### Added
