@@ -237,3 +237,22 @@ html.crt .term::before {
         repeating-linear-gradient(to bottom, rgba(0,0,0,.22) 0 1px, transparent 1px 3px),
         radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.45) 100%);
 }
+
+/* Context menu (tabs and terminal) */
+.ctx-menu {
+    position: fixed; z-index: 60; min-width: 220px; padding: 5px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.4);
+}
+.ctx-item {
+    display: flex; align-items: center; gap: 24px; width: 100%;
+    padding: 5px 10px; border: 0; border-radius: 5px; background: none;
+    text-align: left; cursor: default; outline: none;
+}
+.ctx-item:focus:not(:disabled) { background: var(--accent); color: #fff; }
+.ctx-item:disabled { color: var(--fg-faint); }
+.ctx-item.danger:focus:not(:disabled) { background: var(--err); }
+.ctx-label { flex: 1; }
+.ctx-key { font-size: 11.5px; color: var(--fg-dim); }
+.ctx-item:focus:not(:disabled) .ctx-key { color: rgba(255,255,255,.8); }
+.ctx-menu .sep { height: 1px; margin: 4px 6px; background: var(--border); }

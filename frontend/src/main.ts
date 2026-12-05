@@ -4,6 +4,7 @@ import "./style.css";
 import {Clipboard, Events as WailsEvents, System, Window} from "@wailsio/runtime";
 import {TerminalService as API} from "../bindings/github.com/ivpcode/ivp-term";
 import {Tab} from "./tab";
+import {closeMenu, showMenu, type MenuItem} from "./contextmenu";
 import {DEFAULT_FONT_SIZE, PREFS_KEY, defaults, loadPrefs, savePrefs} from "./prefs";
 import {FONTS, PHOSPHORS, SCHEMES, applyUi, fontStack, getScheme, monochrome, type Scheme} from "./theme";
 import type {TabLook} from "./tab";
@@ -97,6 +98,11 @@ async function addPane(group: TabGroup, cwd: string, after: Tab | null): Promise
                 render();
             }
         },
+    });
+    pane.el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        focusPane(pane);
+        paneMenu(pane, e.clientX, e.clientY);
     });
     const at = after ? group.panes.indexOf(after) + 1 : group.panes.length;
     group.panes.splice(at, 0, pane);
@@ -243,6 +249,76 @@ function cycle(delta: number): void {
     activate(tabs[i]);
 }
 
+function moveTab(group: TabGroup, delta: number): void {
+    const i = tabs.indexOf(group);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= tabs.length) return;
+    [tabs[i], tabs[j]] = [tabs[j], tabs[i]];
+    render();
+}
+
+function closeOtherTabs(keep: TabGroup): void {
+    for (const g of [...tabs]) if (g !== keep) closeTab(g);
+    activate(keep);
+}
+
+// ---------------------------------------------------------------- context menus
+
+const KEYS = isMac
+    ? {splitV: "⌘D", splitH: "⇧⌘D", newTab: "⌘T", dup: "⇧⌘T", rename: "⌘R", closePane: "⌘W", closeTab: "⌥⌘W",
+        copy: "⌘C", paste: "⌘V", all: "⌘A", clear: "⌘K", find: "⌘F"}
+    : {splitV: "Ctrl+Shift+E", splitH: "Ctrl+Shift+O", newTab: "Ctrl+Shift+T", dup: "Ctrl+Shift+D", rename: "Ctrl+Shift+R",
+        closePane: "Ctrl+Shift+W", closeTab: "Ctrl+Shift+Alt+W", copy: "Ctrl+Shift+C", paste: "Ctrl+Shift+V",
+        all: "Ctrl+Shift+A", clear: "Ctrl+Shift+K", find: "Ctrl+Shift+F"};
+
+/** Split items: once a tab has a direction, the other one is greyed out. */
+function splitItems(group: TabGroup): MenuItem[] {
+    const locked = (d: Dir) => (group.dir && group.dir !== d ? `This tab is split ${group.dir === "v" ? "vertically" : "horizontally"}: new panes follow that direction.` : undefined);
+    return [
+        {label: "Split Vertically", shortcut: KEYS.splitV, disabled: !!locked("v"), hint: locked("v"), run: () => split("v")},
+        {label: "Split Horizontally", shortcut: KEYS.splitH, disabled: !!locked("h"), hint: locked("h"), run: () => split("h")},
+    ];
+}
+
+const refocus = () => active?.term.focus();
+
+function tabMenu(group: TabGroup, x: number, y: number): void {
+    const i = tabs.indexOf(group);
+    const focus = group.focus ?? group.panes[0];
+    showMenu(x, y, [
+        ...splitItems(group),
+        "-",
+        {label: "New Tab", shortcut: KEYS.newTab, run: () => newTab()},
+        {label: "Duplicate Tab", shortcut: KEYS.dup, run: () => newTab(info(focus?.id ?? "")?.cwd ?? "")},
+        {label: "Rename…", shortcut: KEYS.rename, run: () => focus && startRename(focus.id)},
+        "-",
+        {label: "Move Tab Left", disabled: i <= 0, run: () => moveTab(group, -1)},
+        {label: "Move Tab Right", disabled: i >= tabs.length - 1, run: () => moveTab(group, 1)},
+        "-",
+        ...(group.panes.length > 1 ? [{label: "Close Pane", shortcut: KEYS.closePane, run: () => closePane(active ?? undefined)}] : []),
+        {label: "Close Other Tabs", disabled: tabs.length < 2, run: () => closeOtherTabs(group)},
+        {label: group.panes.length > 1 ? `Close Tab (${group.panes.length} panes)` : "Close Tab", shortcut: KEYS.closeTab, danger: true, run: () => closeTab(group)},
+    ], refocus);
+}
+
+function paneMenu(pane: Tab, x: number, y: number): void {
+    const group = groupOf(pane);
+    if (!group) return;
+    showMenu(x, y, [
+        {label: "Copy", shortcut: KEYS.copy, disabled: !pane.term.hasSelection(), run: copy},
+        {label: "Paste", shortcut: KEYS.paste, run: paste},
+        {label: "Select All", shortcut: KEYS.all, run: () => pane.term.selectAll()},
+        {label: "Clear Buffer", shortcut: KEYS.clear, run: () => pane.term.clear()},
+        "-",
+        ...splitItems(group),
+        "-",
+        {label: "Find…", shortcut: KEYS.find, run: openFind},
+        {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(pane.id)},
+        "-",
+        {label: group.panes.length > 1 ? "Close Pane" : "Close Tab", shortcut: KEYS.closePane, danger: true, run: () => closePane(pane)},
+    ], refocus);
+}
+
 function cyclePane(delta: number): void {
     if (!current || !active || current.panes.length < 2) return;
     const n = current.panes.length;
@@ -295,6 +371,11 @@ function render(): void {
                 else if (!(e.target as Element).closest(".close")) activate(g);
             };
             el.ondblclick = () => focus && startRename(focus.id);
+            el.oncontextmenu = (e) => {
+                e.preventDefault();
+                activate(g);
+                tabMenu(g, e.clientX, e.clientY);
+            };
             el.querySelector<HTMLButtonElement>(".close")!.onclick = () => closeTab(g);
             return el;
         }),
@@ -695,7 +776,10 @@ async function boot(): Promise<void> {
 
     WailsEvents.On(Events.MenuAction, (e) => {
         const t = e.data as TargetEvent;
-        if (t.window === windowName && t.action) void actions[t.action]?.();
+        if (t.window === windowName && t.action) {
+            closeMenu();
+            void actions[t.action]?.();
+        }
     });
 
     $("sidebar-toggle").onclick = toggleSidebar;

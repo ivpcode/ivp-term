@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-05
+
+### Added
+- Right-click menu on tabs: Split Vertically / Horizontally, New Tab, Duplicate Tab, Rename,
+  Move Tab Left / Right, Close Pane, Close Other Tabs, Close Tab.
+- Right-click menu in the terminal: Copy, Paste, Select All, Clear Buffer, splits, Find,
+  Rename, Close Pane.
+
 ## [0.1.6] - 2026-12-04
 
 ### Added

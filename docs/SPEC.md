@@ -129,6 +129,13 @@ to the DOM renderer when WebGL is unavailable).
   dragged. Closing panes until one is left frees the direction again. Close Pane closes the
   focused pane (and the tab with its last pane); Close Tab closes every pane of the tab.
   Unfocused panes are slightly dimmed; the tab shows the pane count (◫ row, ☰ column).
+- **Context menus** (right-click, or Ctrl+click on macOS), themed like the app and keyboard
+  navigable (↑ ↓ Enter Esc):
+  - *Tab*: Split Vertically / Horizontally (the direction the tab is locked to stays enabled,
+    the other is greyed out), New Tab, Duplicate Tab, Rename…, Move Tab Left / Right,
+    Close Pane (with several panes), Close Other Tabs, Close Tab.
+  - *Terminal*: Copy (when there is a selection), Paste, Select All, Clear Buffer, the split
+    items, Find…, Rename…, Close Pane.
 - On macOS, closing the last window keeps the app running (like Terminal.app);
   clicking the Dock icon opens a new window. On Windows/Linux the app exits.
 - Single instance: launching ivpterm again opens a new window in the running instance.
