@@ -6,6 +6,8 @@ export interface SessionInfo {
     name: string;
     defaultName: string;
     cwd: string;
+    /** "user@host" while ssh/mosh runs in the foreground, else "". */
+    remote: string;
     shell: string;
     pid: number;
     running: boolean;

@@ -135,6 +135,12 @@ func printSessions(list []session.Info) {
 		if home != "" && strings.HasPrefix(cwd, home) {
 			cwd = "~" + cwd[len(home):]
 		}
+		if s.Remote != "" {
+			cwd = "⇄ " + s.Remote
+			if dir := session.RemoteCwd(s.Title); dir != "" {
+				cwd += ":" + dir
+			}
+		}
 		fmt.Printf("%2d) %-16s %-34s %6s  %s\n", i+1, s.Label(), cwd, age(s.CreatedAt), attachedTo(s))
 	}
 }

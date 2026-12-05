@@ -27,6 +27,8 @@ looks good doing it, and runs the same on macOS, Windows and Linux.
   **Detach** it to leave it running in the background. A simpler tmux, built in.
 - 🔌 **Attach over SSH** — the `ivpt` command lists, attaches to and starts the same
   sessions from any terminal: `ivpt ls`, `ivpt a 2`, `Ctrl-\` to detach.
+- 🌐 **Knows where you are** — `ssh` into a server and the sidebar shows
+  `⇄ user@host:~/dir` instead of the local folder.
 - 🗂 **Session sidebar** — collapsible and resizable. It lists every shell in every window
   with its live title, working directory and status (running, background output, bell, exited).
   Click a session in another window to jump straight to it.
@@ -81,7 +83,7 @@ app and in an SSH terminal at the same time; the size follows whoever typed last
 
 - **macOS**: Help ▸ *Install Command Line Tool…* links `ivpt` into `/usr/local/bin`
   (or run `/Applications/ivpterm.app/Contents/MacOS/ivpterm` directly).
-- **Linux**: the `.deb` installs `ivpt` for you.
+- **Linux**: the `.deb` installs `ivpt` for you (Help ▸ *Install Command Line Tool…* otherwise).
 - **Windows**: sessions end when the app quits; `ivpt` is not available yet.
 
 After an update the old daemon keeps running your sessions; it is replaced once you

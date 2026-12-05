@@ -226,7 +226,7 @@ func (a *App) buildMenu() *application.Menu {
 	help := menu.AddSubmenu("Help")
 	help.Add("ivpterm on GitHub").OnClick(func(*application.Context) { _ = a.wails.Browser.OpenURL(repoURL) })
 	help.Add("Report an Issue…").OnClick(func(*application.Context) { _ = a.wails.Browser.OpenURL(repoURL + "/issues/new") })
-	if isMac {
+	if runtime.GOOS != "windows" {
 		help.AddSeparator()
 		help.Add("Install Command Line Tool…").OnClick(func(*application.Context) { go a.installCLI() })
 	}

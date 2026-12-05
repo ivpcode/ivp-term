@@ -20,6 +20,7 @@ type Info struct {
 	Name      string    `json:"name"`        // user-assigned name; overrides DefaultName when set
 	Default   string    `json:"defaultName"` // "Term-N": lowest number not in use when created
 	Cwd       string    `json:"cwd"`
+	Remote    string    `json:"remote"` // "user@host" while ssh/mosh runs in the foreground
 	Shell     string    `json:"shell"`
 	PID       int       `json:"pid"`
 	Running   bool      `json:"running"`
@@ -83,8 +84,9 @@ func NewManager(version string, cb Callbacks) *Manager {
 	return m
 }
 
-// watchCwd polls each shell's working directory and notifies the UI when one
-// changes, so the sidebar follows every `cd` without shell integration.
+// watchCwd polls each shell's working directory, and the host it is connected
+// to when ssh runs in the foreground, and notifies the UI when one changes, so
+// the sidebar follows every `cd` and every `ssh` without shell integration.
 func (m *Manager) watchCwd(every time.Duration) {
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
@@ -96,6 +98,14 @@ func (m *Manager) watchCwd(every time.Duration) {
 			if s.info.Running {
 				if cwd := processCwd(s.info.PID); cwd != "" && cwd != s.info.Cwd {
 					s.info.Cwd = cwd
+					changed = true
+				}
+				remote := ""
+				if fg := foregroundPID(s.pty); fg > 0 && fg != s.info.PID {
+					remote = RemoteTarget(processArgs(fg))
+				}
+				if remote != s.info.Remote {
+					s.info.Remote = remote
 					changed = true
 				}
 			}

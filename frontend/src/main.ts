@@ -160,7 +160,15 @@ async function addPane(group: TabGroup, cwd: string, after: Tab | null, existing
         },
         onResize: (c, r) => pane.id && void API.Resize(pane.id, c, r),
         onTitle: (t) => pane.id && void API.SetTitle(pane.id, t),
-        onCwd: (p) => pane.id && void API.SetCwd(pane.id, p),
+        onCwd: (p) => {
+            if (!pane.id) return;
+            const s = info(pane.id);
+            // Inside ssh the path is the remote one: keep it apart from the local cwd.
+            if (s?.remote) {
+                remoteDirs.set(pane.id, {remote: s.remote, dir: p});
+                render();
+            } else void API.SetCwd(pane.id, p);
+        },
         onBell: () => {
             if (pane !== active) {
                 pane.bell = true;
@@ -436,6 +444,22 @@ function cyclePane(delta: number): void {
 // ---------------------------------------------------------------- rendering
 
 const info = (id: string) => sessions.find((s) => s.id === id);
+
+/** Remote directories reported by OSC 7 while a session runs ssh, by session id. */
+const remoteDirs = new Map<string, {remote: string; dir: string}>();
+/** "user@host: ~/dir" — the title most shells set, remote ones included. */
+const titleDir = /^[^\s@]+@[^\s:]+:\s*(\S.*)$/;
+
+/** Where a session is: "⇄ user@host:dir" inside ssh, else its local folder. */
+function where(s?: SessionInfo): string {
+    if (!s) return "";
+    if (s.remote) {
+        const osc = remoteDirs.get(s.id);
+        const dir = (osc?.remote === s.remote ? osc.dir : "") || titleDir.exec(s.title.trim())?.[1] || "";
+        return `⇄ ${s.remote}${dir ? ":" + dir : ""}`;
+    }
+    return s.cwd ? shortPath(s.cwd) : "";
+}
 const shortPath = (p: string) => (home && p.startsWith(home) ? "~" + p.slice(home.length) : p);
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? "";
 const shellName = (s: SessionInfo) => baseName(s.shell).replace(/\.exe$/i, "");
@@ -519,12 +543,14 @@ function sessionItem(id: string, tab?: Tab, background = false): HTMLLIElement {
     li.innerHTML = `<span class="dot"></span><span class="title"></span><span class="meta"></span>`;
     const title = li.querySelector<HTMLElement>(".title")!;
     const meta = li.querySelector<HTMLElement>(".meta")!;
-    meta.textContent = s?.cwd ? `\u200e${shortPath(s.cwd)}` : "";
+    const at = where(s);
+    meta.textContent = at ? `\u200e${at}` : "";
+    if (s?.remote) li.classList.add("remote");
     if (s?.clients?.includes("cli")) {
         li.classList.add("remote-client");
         li.title = "Also attached from a terminal (ivpt a)";
     }
-    meta.title = s?.cwd ?? "";
+    meta.title = s?.remote ? `Connected to ${s.remote} (local folder: ${s.cwd})` : s?.cwd ?? "";
 
     if (renaming === id) {
         const input = document.createElement("input");

@@ -17,7 +17,7 @@ export interface TabCallbacks {
     onInput(data: string): void;
     onResize(cols: number, rows: number): void;
     onTitle(title: string): void;
-    onCwd(cwd: string): void;
+    onCwd(cwd: string, host: string): void;
     onBell(): void;
     onFocus(): void;
 }
@@ -84,7 +84,7 @@ export class Tab {
         this.term.parser.registerOscHandler(7, (data) => {
             try {
                 const url = new URL(data);
-                if (url.protocol === "file:") cb.onCwd(decodeURIComponent(url.pathname));
+                if (url.protocol === "file:") cb.onCwd(decodeURIComponent(url.pathname), url.hostname);
             } catch { /* ignore malformed */ }
             return true;
         });

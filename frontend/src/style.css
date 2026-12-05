@@ -89,6 +89,7 @@ button { font: inherit; color: inherit; }
 .session.active .more { background: var(--bg-active); }
 .session:hover .more, .session .more:focus-visible { opacity: 1; }
 .session .more svg { fill: currentColor; stroke: none; }
+.session.remote .meta { color: var(--accent); direction: ltr; }
 .session .rename-input { width: 100%; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; outline: none; user-select: text; }
 
 .sidebar-foot { display: flex; justify-content: space-between; padding: 8px 12px; border-top: 1px solid var(--border); color: var(--fg-faint); font-size: 11px; }

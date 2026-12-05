@@ -204,7 +204,10 @@ The left sidebar is the heart of ivpterm.
 - **Each item shows**
   - status dot: green = running, grey = exited, blue = new output in background, amber = bell;
   - title (user name › shell title);
-  - working directory (`~`-shortened, truncated from the left so the leaf stays visible).
+  - working directory (`~`-shortened, truncated from the left so the leaf stays visible);
+    while ssh/autossh/mosh is the foreground process (`tcgetpgrp` on the PTY, then its
+    argv), `⇄ user@host:dir` instead, the directory taken from OSC 7 or from a
+    `user@host: dir` title.
 - **Actions**: click = select; double-click = rename inline (Enter saves, Esc cancels,
   empty restores the automatic name). Everything else is in one menu, opened by the ⋯
   button that appears on hover (it floats over the row, so the name keeps the full width)

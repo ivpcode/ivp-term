@@ -6,6 +6,21 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-05
+
+### Added
+- **Remote location in the sidebar**: while `ssh` (or `autossh`, `mosh`) runs in a
+  session, its entry shows `⇄ user@host:~/dir` instead of the local folder. The host comes
+  from the foreground process's command line; the remote folder from the title the remote
+  shell sets (`user@host: ~/dir`, the default on most Linux servers) or from OSC 7.
+  `ivpt ls` shows it too.
+- Help ▸ *Install Command Line Tool…* on Linux as well (`/usr/local/bin/ivpt` through
+  pkexec, else `~/.local/bin/ivpt`).
+
+### Fixed
+- The `.deb` did not include the `ivpt` command: the release build regenerated the
+  package config and dropped the link.
+
 ## [0.2.1] - 2026-12-05
 
 ### Changed

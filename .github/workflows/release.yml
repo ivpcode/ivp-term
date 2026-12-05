@@ -90,6 +90,10 @@ jobs:
       - name: Package Linux (.deb)
         if: runner.os == 'Linux'
         run: |
+          # update:build-assets regenerates nfpm.yaml: put the `ivpt` command link back.
+          F=build/linux/nfpm/nfpm.yaml
+          grep -q 'dst: "/usr/local/bin/ivpt"' "$F" || sed -i '/^contents:/a\  - src: "/usr/local/bin/ivpterm"\n    dst: "/usr/local/bin/ivpt"\n    type: symlink' "$F"
+          grep -n -A2 'usr/local/bin/ivpt"' "$F"
           wails3 task linux:create:deb
           mkdir -p dist
           mv bin/*.deb "dist/ivpterm_${VERSION}_amd64.deb"
