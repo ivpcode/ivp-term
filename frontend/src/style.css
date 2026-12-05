@@ -69,7 +69,7 @@ button { font: inherit; color: inherit; }
 .session {
     position: relative;
     display: grid;
-    grid-template-columns: 14px 1fr auto;
+    grid-template-columns: 14px 1fr;
     grid-template-rows: auto auto;
     column-gap: 8px;
     padding: 6px 8px;
@@ -84,8 +84,11 @@ button { font: inherit; color: inherit; }
 .session.bell .dot { background: var(--warn); }
 .session .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session .meta { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--mono); color: var(--fg-dim); direction: rtl; text-align: left; }
-.session .actions { grid-row: 1 / span 2; grid-column: 3; align-self: center; display: flex; gap: 1px; opacity: 0; }
-.session:hover .actions, .session:focus-within .actions { opacity: 1; }
+/* One ⋯ button floating over the right edge, so the name gets the full width. */
+.session .more { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); opacity: 0; background: var(--bg-hover); }
+.session.active .more { background: var(--bg-active); }
+.session:hover .more, .session .more:focus-visible { opacity: 1; }
+.session .more svg { fill: currentColor; stroke: none; }
 .session .rename-input { width: 100%; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; outline: none; user-select: text; }
 
 .sidebar-foot { display: flex; justify-content: space-between; padding: 8px 12px; border-top: 1px solid var(--border); color: var(--fg-faint); font-size: 11px; }

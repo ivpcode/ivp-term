@@ -205,8 +205,10 @@ The left sidebar is the heart of ivpterm.
   - status dot: green = running, grey = exited, blue = new output in background, amber = bell;
   - title (user name › shell title);
   - working directory (`~`-shortened, truncated from the left so the leaf stays visible).
-- **Actions**: click = select; ✎ (on hover) or double-click = rename inline
-  (Enter saves, Esc cancels, empty restores the automatic name); × = close.
+- **Actions**: click = select; double-click = rename inline (Enter saves, Esc cancels,
+  empty restores the automatic name). Everything else is in one menu, opened by the ⋯
+  button that appears on hover (it floats over the row, so the name keeps the full width)
+  or by right-clicking: Show, Rename, Colours, Split with…, Detach (Keep Running), Close.
 - **Display name**: the user-given name, else the default **`Term-N`**: the lowest
   number not used by a live session (close Term-2, open a tab: it is Term-2 again).
   Renaming to an empty name restores the default. The current folder is always shown

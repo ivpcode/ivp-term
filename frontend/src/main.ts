@@ -422,7 +422,7 @@ function paneMenu(pane: Tab, x: number, y: number): void {
         {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(pane.id)},
         {label: "Colours…", run: () => openColors(pane)},
         "-",
-        {label: "Detach (Keep Running)", hint: "Hide it from this window; it keeps running. Get it back from the sidebar or with `ivpterm a`.", run: () => closePane(pane, "detach")},
+        {label: "Detach (Keep Running)", hint: "Hide it from this window; it keeps running. Get it back from the sidebar or with `ivpt a`.", run: () => closePane(pane, "detach")},
         {label: group.panes.length > 1 ? "Close Pane" : "Close Tab", shortcut: KEYS.closePane, danger: true, run: () => closePane(pane)},
     ], refocus);
 }
@@ -446,10 +446,8 @@ function label(s?: SessionInfo): string {
     return s.name || s.defaultName || shellName(s) || "Term";
 }
 
+const moreIcon = `<svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>`;
 const closeIcon = `<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
-const paletteIcon = `<svg viewBox="0 0 16 16"><path d="M8 2.5a5.5 5.5 0 1 0 0 11c.8 0 1.2-.5 1.2-1.1 0-.7-.6-1-.6-1.6 0-.6.5-1 1.1-1h1.4a2.4 2.4 0 0 0 2.4-2.4C13.5 4.8 11.1 2.5 8 2.5z"/><circle cx="5.3" cy="7" r=".6"/><circle cx="7.6" cy="5" r=".6"/><circle cx="10.4" cy="5.6" r=".6"/></svg>`;
-const detachIcon = `<svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L8 8M11.5 9v3.5a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1H7"/></svg>`;
-const pencilIcon = `<svg viewBox="0 0 16 16"><path d="M10.5 3.5l2 2L6 12H4v-2z"/></svg>`;
 
 function iconButton(icon: string, title: string, onClick: () => void): HTMLButtonElement {
     const btn = document.createElement("button");
@@ -524,7 +522,7 @@ function sessionItem(id: string, tab?: Tab, background = false): HTMLLIElement {
     meta.textContent = s?.cwd ? `\u200e${shortPath(s.cwd)}` : "";
     if (s?.clients?.includes("cli")) {
         li.classList.add("remote-client");
-        li.title = "Also attached from a terminal (ivpterm a)";
+        li.title = "Also attached from a terminal (ivpt a)";
     }
     meta.title = s?.cwd ?? "";
 
@@ -544,28 +542,61 @@ function sessionItem(id: string, tab?: Tab, background = false): HTMLLIElement {
         title.textContent = label(s);
     }
 
-    const actions = document.createElement("span");
-    actions.className = "actions";
-    actions.appendChild(iconButton(pencilIcon, "Rename", () => startRename(id)));
-    if (tab) actions.appendChild(iconButton(paletteIcon, "Colours", () => openColors(tab)));
-    if (tab) actions.appendChild(iconButton(detachIcon, "Detach (keep running)", () => closePane(tab, "detach")));
-    if (tab) actions.appendChild(iconButton(closeIcon, "Close session", () => closePane(tab)));
-    if (background) actions.appendChild(iconButton(closeIcon, "Close session", () => void API.Close(id)));
-    li.appendChild(actions);
+    const more = iconButton(moreIcon, "More…", () => {
+        const r = more.getBoundingClientRect();
+        sessionMenu(id, tab, background, r.left, r.bottom + 2);
+    });
+    more.classList.add("more");
+    li.appendChild(more);
     li.ondblclick = () => startRename(id);
-    if (tab) {
-        li.oncontextmenu = (e) => {
-            e.preventDefault();
-            focusPane(tab);
-            paneMenu(tab, e.clientX, e.clientY);
-        };
-    }
+    li.oncontextmenu = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sessionMenu(id, tab, background, e.clientX, e.clientY);
+    };
     li.onclick = () => {
         if (tab) focusPane(tab);
         else if (background && s) void newTab("", s);
         else void API.Focus(id);
     };
     return li;
+}
+
+/** The ⋯ / right-click menu of a sidebar entry. */
+function sessionMenu(id: string, tab: Tab | undefined, background: boolean, x: number, y: number): void {
+    const s = info(id);
+    const close: MenuItem = {label: "Close Session", hint: "End the shell and everything running in it", danger: true,
+        run: () => (tab ? closePane(tab) : void API.Close(id))};
+    let items: MenuItem[];
+    if (tab) {
+        const group = groupOf(tab);
+        items = [
+            {label: "Show", run: () => focusPane(tab)},
+            {label: "Rename…", shortcut: KEYS.rename, run: () => startRename(id)},
+            {label: "Colours…", run: () => openColors(tab)},
+            "-",
+            ...(group && group !== current ? splitItems(group).filter((i) => i === "-" || !(i.label === "Expand" && i.disabled)) : []),
+            ...(group && group.panes.length > 1 ? [{label: "Move to New Tab", run: () => detach(tab)}] : []),
+            "-",
+            {label: "Detach (Keep Running)", hint: "Hide it from this window; it keeps running. Get it back from the sidebar or with `ivpt a`.", run: () => closePane(tab, "detach")},
+            close,
+        ];
+    } else if (background) {
+        items = [
+            {label: "Open in New Tab", run: () => s && newTab("", s)},
+            {label: "Rename…", run: () => startRename(id)},
+            "-",
+            close,
+        ];
+    } else {
+        items = [
+            {label: "Show in Its Window", run: () => void API.Focus(id)},
+            {label: "Rename…", run: () => startRename(id)},
+            "-",
+            close,
+        ];
+    }
+    showMenu(x, y, items, refocus);
 }
 
 function startRename(id: string): void {

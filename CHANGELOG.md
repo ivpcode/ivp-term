@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
+### Changed
+- Sidebar entries have a single **⋯** button (shown on hover) instead of four icons, so
+  session names get the full width. It opens the same menu as right-clicking the entry:
+  Show, Rename, Colours, Split with…, Detach (Keep Running), Close Session. Background
+  and other-window sessions get their own short menu.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added
