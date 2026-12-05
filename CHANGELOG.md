@@ -6,6 +6,13 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-05
+
+### Changed
+- `ivpt a NAME` starts a session called NAME when none exists (like `tmux new -A`), so
+  one command both creates and resumes it. A number or `Term-N` that does not exist is
+  still an error.
+
 ## [0.4.1] - 2026-12-05
 
 ### Fixed

@@ -23,7 +23,8 @@ const cliUsage = `ivpt — ivpterm sessions that keep running, from the app or o
 Usage:
   ivpt                    %s
   ivpt ls [-j]            list sessions (-j: JSON)
-  ivpt a [session]        attach (no name: pick from a list, or start one)
+  ivpt a [session]        attach; a name that does not exist yet is started
+                          (no name: pick from a list, or start one)
   ivpt new [name]         start a session and attach to it
   ivpt kill <session>     end a session and its programs
   ivpt rename <session> <new name>
@@ -224,12 +225,23 @@ func pick(ctl *daemon.Client, name string, create bool) (string, error) {
 		info, err := ctl.Session(ipc.Request{Op: "create", Name: name, Cwd: cwd, Cols: cols, Rows: rows})
 		return info.ID, err
 	}
-	if name != "" {
-		return name, nil
-	}
 	list, err := ctl.List()
 	if err != nil {
 		return "", err
+	}
+	if name != "" {
+		// Attach to it if it exists, else start it under that name (like tmux new -A).
+		for _, s := range list {
+			if s.ID == name || s.Name == name || s.Default == name || s.Default == "Term-"+name {
+				return s.ID, nil
+			}
+		}
+		if _, err := strconv.Atoi(name); err == nil || strings.HasPrefix(name, "Term-") {
+			return "", fmt.Errorf("no session %s (ivpt ls lists them)", name)
+		}
+		cwd, _ := os.Getwd()
+		info, err := ctl.Session(ipc.Request{Op: "create", Name: name, Cwd: cwd, Cols: cols, Rows: rows})
+		return info.ID, err
 	}
 	switch len(list) {
 	case 0:

@@ -74,6 +74,7 @@ terminal on the same machine, including an SSH login, can attach to them:
 ivpt ls            # list sessions: in the app, attached, or detached
 ivpt a             # attach (one session: straight in; several: pick from a list)
 ivpt a 2           # attach to Term-2 (by number, Term-N or name)
+ivpt a work        # attach to "work", starting it if it does not exist
 ivpt new work      # start a session called "work" and attach
 ivpt rename 2 api  # rename a session
 ivpt kill work     # end a session and its programs
