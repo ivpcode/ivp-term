@@ -6,11 +6,11 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.8.1] - 2026-12-05
+## [0.8.2] - 2026-12-05
 
-### Added
-- A ⋯ button on every tab at the top (shown on hover and on the active tab) opens the
-  tab's context menu, as in the sidebar; right-click still works.
+### Changed
+- No ⋯ button on the tabs at the top: it took room from the name. The tab menu opens with
+  a right-click, or Ctrl+click on macOS (which no longer switches tab first).
 
 ## [0.8.0] - 2026-12-05
 
