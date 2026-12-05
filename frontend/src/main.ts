@@ -534,9 +534,9 @@ function cyclePane(delta: number): void {
 // ---------------------------------------------------------------- context menus
 
 /**
- * Opens a menu on right-click and, on macOS, on Ctrl+click. WKWebView does not turn a
- * Ctrl+click into a contextmenu event everywhere (not on a draggable tab, for one),
- * so the mouse-down opens it; a contextmenu that may still follow is ignored.
+ * Opens a menu on right-click and, on macOS, on Ctrl+click: the mouse-down opens it
+ * and a contextmenu that may follow is ignored. (At the top of the window those
+ * clicks reach the page only thanks to titlebar_click_darwin.go.)
  */
 let menuOpenedAt = 0;
 function onMenu(el: HTMLElement, open: (x: number, y: number) => void): void {

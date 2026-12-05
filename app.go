@@ -60,6 +60,7 @@ func NewApp(assets embed.FS) *App {
 
 // Run opens the first window and blocks until the app quits.
 func (a *App) Run() error {
+	installTitlebarContextClick()
 	a.NewWindow()
 	return a.wails.Run()
 }
@@ -82,10 +83,9 @@ func (a *App) NewWindow() *application.WebviewWindow {
 		BackgroundColour:   application.NewRGB(14, 16, 22),
 		URL:                "/",
 		Mac: application.MacWindow{
-			// No InvisibleTitleBarHeight: that native strip turns every left mouse-down
-			// at the top into a window drag, so Ctrl+click on a tab never reached the
-			// page. The window drags from the CSS regions (--wails-draggable: drag)
-			// instead, which leave the tabs and buttons out.
+			// The window drags from the CSS regions (--wails-draggable: drag), which
+			// leave the tabs and buttons out. Right-click and Ctrl+click on the tabs,
+			// under the title bar, reach the page through installTitlebarContextClick.
 			Backdrop: application.MacBackdropTranslucent,
 			TitleBar: application.MacTitleBarHiddenInset,
 		},

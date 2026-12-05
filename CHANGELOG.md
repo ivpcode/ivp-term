@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-05
+
+### Fixed
+- macOS: right-click and Ctrl+click on the tabs at the top now open their menu. The
+  page runs under the hidden-inset title bar and toolbar band, where AppKit keeps those
+  clicks for itself (plain clicks pass); a native event monitor now hands them to the
+  web view in that band only. The fixes tried in 0.8.3 and 0.8.4 aimed at the wrong cause.
+
 ## [0.8.4] - 2026-12-05
 
 ### Fixed
