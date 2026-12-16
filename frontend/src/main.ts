@@ -1146,12 +1146,12 @@ function openColors(target: Tab | null | undefined): void {
 
 // ---------------------------------------------------------------- title bar (Linux)
 
-/** Linux: the window has no system title bar; the strips drag it and carry its buttons. */
+/** Linux, when chosen in Settings: no system title bar; the strips drag the window and carry its buttons. */
 function frameless(): boolean {
-    return isLinux && !prefs.systemTitleBar;
+    return isLinux && prefs.hideTitleBar;
 }
 
-let framelessApplied: boolean | null = null;
+let framelessApplied = false; // windows open with the system title bar
 function applyTitleBar(): void {
     const on = frameless();
     appEl.classList.toggle("frameless", on);
@@ -1216,7 +1216,7 @@ function setupSettings(): void {
     });
     const titleBar = $<HTMLInputElement>("set-titlebar");
     $("set-titlebar-row").hidden = !isLinux;
-    titleBar.onchange = () => updatePrefs({systemTitleBar: titleBar.checked});
+    titleBar.onchange = () => updatePrefs({hideTitleBar: titleBar.checked});
     const fgInput = $<HTMLInputElement>("set-fg");
     fgInput.oninput = () => updatePrefs({fgColor: fgInput.value});
     const crt = $<HTMLInputElement>("set-crt");
@@ -1270,7 +1270,7 @@ function renderSettings(): void {
     schemesEl.replaceChildren(...SCHEMES.map(card));
     $<HTMLInputElement>("set-crt").checked = prefs.crt;
     $<HTMLInputElement>("set-mono").checked = prefs.mono;
-    $<HTMLInputElement>("set-titlebar").checked = prefs.systemTitleBar;
+    $<HTMLInputElement>("set-titlebar").checked = prefs.hideTitleBar;
 
     // Font colour: the scheme's own, a phosphor preset, or any colour.
     const presets = [{name: "Default", hint: "From the scheme", color: ""}, ...PHOSPHORS];

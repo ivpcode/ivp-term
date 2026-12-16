@@ -6,6 +6,13 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.10] - 2026-12-16
+
+### Changed
+- Linux: the system title bar is back by default; with the menu bar on top, a window
+  without it was awkward to move. Hiding it is now an option: Settings ▸ *Hide the
+  system title bar*.
+
 ## [0.8.9] - 2026-12-16
 
 ### Changed
