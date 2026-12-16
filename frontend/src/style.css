@@ -116,6 +116,11 @@ button { font: inherit; color: inherit; }
 .strip::-webkit-scrollbar { display: none; }
 .strip.drag .tab, .strip.drag .icon-btn, .strip.drag input { --wails-draggable: no-drag; }
 .icon-btn.restore { width: auto; padding: 0 6px; gap: 4px; display: inline-flex; align-items: center; font-size: 11px; color: var(--accent); }
+.win-controls { display: flex; gap: 2px; margin-left: 4px; flex: none; }
+.app:not(.frameless) .win-controls { display: none; }
+.win-controls .icon-btn { width: 28px; }
+.win-controls .win-close:hover { background: #c42b1c; color: #fff; }
+.strip.drag .win-controls { --wails-draggable: no-drag; }
 .strip.drop { box-shadow: inset 0 0 0 2px var(--accent); }
 .strip-fill { flex: 1; align-self: stretch; min-width: 24px; }
 .tab {

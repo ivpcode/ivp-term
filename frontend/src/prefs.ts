@@ -12,6 +12,7 @@ export interface Prefs {
     mono: boolean; // tint every ANSI colour with the font colour
     sidebarVisible: boolean;
     sidebarWidth: number;
+    systemTitleBar: boolean; // Linux: keep the desktop's title bar instead of our own buttons
 }
 
 export const DEFAULT_FONT_SIZE = 13;
@@ -26,6 +27,7 @@ export const defaults: Prefs = {
     mono: false,
     sidebarVisible: true,
     sidebarWidth: 240,
+    systemTitleBar: false,
 };
 
 // v0.1.2 had whole-window retro skins; they are now font-colour presets.

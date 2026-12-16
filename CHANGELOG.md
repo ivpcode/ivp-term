@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-16
+
+### Changed
+- Linux: windows have no system title bar. The top tab strips drag the window,
+  double-clicking their empty part maximises it, the edges resize it, and minimise,
+  maximise and close sit at the right end of the strip. Settings ▸ *Show the system
+  title bar* brings the desktop's bar back.
+
 ## [0.8.8] - 2026-12-16
 
 ### Fixed

@@ -18,6 +18,7 @@ const terminalsEl = $("terminals");
 // Moved into the strips of the top-left and top-right sections.
 const sidebarToggle = $("sidebar-toggle");
 const settingsOpen = $("settings-open");
+const winControls = $("win-controls");
 const listLocal = $<HTMLUListElement>("list-local");
 const listRemote = $<HTMLUListElement>("list-remote");
 const groupRemote = $("group-remote");
@@ -29,6 +30,8 @@ const findInput = $<HTMLInputElement>("find-input");
 // The Wails runtime fills in its environment asynchronously, so System.IsMac()
 // can still be false while this module initialises: trust the user agent too.
 const isMac = /Macintosh|Mac OS X/.test(navigator.userAgent) || System.IsMac();
+// System.IsLinux() reads an environment Wails may not have loaded yet: the user agent is there at once.
+const isLinux = !isMac && (/Linux|X11/.test(navigator.userAgent) || System.IsLinux());
 let prefs = loadPrefs();
 const decoder = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
@@ -742,6 +745,7 @@ function render(): void {
         }
         parts.push(fill);
         if (sec === right) parts.push(settingsOpen);
+        if (sec === right && frameless()) parts.push(winControls);
         sec.strip.replaceChildren(...parts);
     }
 
@@ -1140,10 +1144,44 @@ function openColors(target: Tab | null | undefined): void {
     el.querySelector<HTMLButtonElement>(".swatch[aria-checked=true]")?.focus();
 }
 
+// ---------------------------------------------------------------- title bar (Linux)
+
+/** Linux: the window has no system title bar; the strips drag it and carry its buttons. */
+function frameless(): boolean {
+    return isLinux && !prefs.systemTitleBar;
+}
+
+let framelessApplied: boolean | null = null;
+function applyTitleBar(): void {
+    const on = frameless();
+    appEl.classList.toggle("frameless", on);
+    if (framelessApplied === on) return;
+    framelessApplied = on;
+    if (isLinux) void Window.SetFrameless(on);
+    if (!restoring) render();
+}
+
+function setupTitleBar(): void {
+    winControls.querySelectorAll<HTMLButtonElement>("[data-win]").forEach((btn) => {
+        btn.onclick = () => {
+            if (btn.dataset.win === "min") void Window.Minimise();
+            else if (btn.dataset.win === "max") void Window.ToggleMaximise();
+            else void Window.Close();
+        };
+    });
+    // Double-click on an empty part of a strip, like on a title bar.
+    document.addEventListener("dblclick", (e) => {
+        if (!frameless()) return;
+        const t = e.target as HTMLElement;
+        if (t.closest(".strip-fill") || t.matches(".strip, .sidebar-head")) void Window.ToggleMaximise();
+    });
+}
+
 function updatePrefs(patch: Partial<typeof prefs>): void {
     prefs = {...prefs, ...patch};
     savePrefs(prefs);
     applyLook();
+    applyTitleBar();
     renderSettings();
 }
 
@@ -1176,6 +1214,9 @@ function setupSettings(): void {
         customFont: defaults.customFont, scheme: defaults.scheme,
         fgColor: defaults.fgColor, crt: defaults.crt, mono: defaults.mono,
     });
+    const titleBar = $<HTMLInputElement>("set-titlebar");
+    $("set-titlebar-row").hidden = !isLinux;
+    titleBar.onchange = () => updatePrefs({systemTitleBar: titleBar.checked});
     const fgInput = $<HTMLInputElement>("set-fg");
     fgInput.oninput = () => updatePrefs({fgColor: fgInput.value});
     const crt = $<HTMLInputElement>("set-crt");
@@ -1229,6 +1270,7 @@ function renderSettings(): void {
     schemesEl.replaceChildren(...SCHEMES.map(card));
     $<HTMLInputElement>("set-crt").checked = prefs.crt;
     $<HTMLInputElement>("set-mono").checked = prefs.mono;
+    $<HTMLInputElement>("set-titlebar").checked = prefs.systemTitleBar;
 
     // Font colour: the scheme's own, a phosphor preset, or any colour.
     const presets = [{name: "Default", hint: "From the scheme", color: ""}, ...PHOSPHORS];
@@ -1338,6 +1380,8 @@ for (let i = 1; i <= 9; i++) actions[`select-tab-${i}`] = () => {
 async function boot(): Promise<void> {
     if (isMac) appEl.classList.add("is-mac");
     applyLook();
+    setupTitleBar();
+    applyTitleBar();
     applySidebar();
     setupResizer();
     setupSettings();
@@ -1348,6 +1392,7 @@ async function boot(): Promise<void> {
         prefs = loadPrefs();
         applySidebar();
         applyLook();
+        applyTitleBar();
         renderSettings();
     });
 

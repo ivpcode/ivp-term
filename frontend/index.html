@@ -43,6 +43,11 @@
             <button id="settings-open" class="icon-btn" title="Settings" aria-label="Settings">
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
+            <div id="win-controls" class="win-controls">
+                <button class="icon-btn" data-win="min" title="Minimise"><svg viewBox="0 0 16 16"><path d="M4 8.5h8"/></svg></button>
+                <button class="icon-btn" data-win="max" title="Maximise"><svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1"/></svg></button>
+                <button class="icon-btn win-close" data-win="close" title="Close window"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
+            </div>
         </div>
         <div id="terminals" class="terminals"></div>
         <div id="findbar" class="findbar" hidden>
@@ -85,6 +90,7 @@
                     </div>
                     <label class="check"><input id="set-crt" type="checkbox"/> Phosphor glow and scanlines</label>
                     <label class="check"><input id="set-mono" type="checkbox"/> Monochrome: tint every colour with the font colour, like an old CRT</label>
+                    <label class="check" id="set-titlebar-row" hidden><input id="set-titlebar" type="checkbox"/> Show the system title bar</label>
                 </section>
                 <section class="field">
                     <span class="label">Colour scheme</span>

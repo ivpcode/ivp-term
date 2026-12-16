@@ -201,6 +201,10 @@ the app and can be reached over SSH.
     split items, Find…, Rename…, Colours…, Detach, Close.
 - On macOS, closing the last window keeps the app running (like Terminal.app);
   clicking the Dock icon opens a new window. On Windows/Linux the app exits.
+- On Linux the window is frameless by default: the top tab strips drag it (double-click
+  on their empty part toggles maximise), the edges resize it, and minimise/maximise/close
+  buttons follow the settings gear. The preference `systemTitleBar` (Settings ▸ *Show the
+  system title bar*) restores the desktop's decorations; the GTK menu bar stays either way.
 - Shells get a UTF-8 locale: when `LANG`/`LC_*` are missing (always the case for an app
   started from Finder or the Dock) `LANG` is set from the macOS language and region, e.g.
   `it_IT.UTF-8`, so tmux and other tools do not print `_` for accented letters and symbols.

@@ -86,6 +86,9 @@ func (a *App) NewWindow() *application.WebviewWindow {
 		UseApplicationMenu: true,
 		BackgroundColour:   application.NewRGB(14, 16, 22),
 		URL:                "/",
+		// Linux: no system title bar by default; the tab strips drag the window and
+		// carry minimise/maximise/close. Settings can bring the system bar back.
+		Frameless: runtime.GOOS == "linux",
 		Mac: application.MacWindow{
 			// The window drags from the CSS regions (--wails-draggable: drag), which
 			// leave the tabs and buttons out. Right-click and Ctrl+click on the tabs,
