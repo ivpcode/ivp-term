@@ -6,6 +6,15 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-16
+
+### Fixed
+- Linux: accented letters (è, à, ù…) typed through the system input method came out
+  repeated, with earlier letters and spaces. WebKitGTK delivers a composed letter as a
+  229 keydown, an input and a compositionend with no compositionstart; xterm.js sent it
+  twice and then a DEL. Such a direct input is now sent once (fix ported from
+  Brainy-Dev); real IME compositions and dead keys are left to xterm.js.
+
 ## [0.8.7] - 2026-12-16
 
 ### Fixed

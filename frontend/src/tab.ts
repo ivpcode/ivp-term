@@ -6,6 +6,7 @@ import {Unicode11Addon} from "@xterm/addon-unicode11";
 import {WebglAddon} from "@xterm/addon-webgl";
 import type {ITheme} from "@xterm/xterm";
 import {Browser} from "@wailsio/runtime";
+import {fixDirectInput} from "./directinput";
 
 export interface TabLook {
     fontSize: number;
@@ -29,6 +30,7 @@ export class Tab {
     id = "";
     readonly el: HTMLDivElement;
     readonly term: Terminal;
+    private readonly unfixInput: () => void;
     readonly fit = new FitAddon();
     readonly search = new SearchAddon();
     exited = false;
@@ -65,6 +67,8 @@ export class Tab {
         this.term.unicode.activeVersion = "11";
 
         this.term.open(this.el);
+        // Accented letters on WebKitGTK/Linux: xterm sends them twice, with DELs (see directinput.ts).
+        this.unfixInput = fixDirectInput(this.term, this.el);
         void this.reloadFont(look);
         try {
             const webgl = new WebglAddon();
@@ -152,6 +156,7 @@ export class Tab {
     }
 
     dispose(): void {
+        this.unfixInput();
         this.term.dispose();
         this.el.remove();
     }
