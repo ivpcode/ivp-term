@@ -6,6 +6,17 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-16
+
+### Fixed
+- Linux: the app crashed before opening a window on Ubuntu 23.10+ ("bwrap: setting up
+  uid map: Permission denied", "Failed to fully launch dbus-proxy"). AppArmor there
+  forbids unprivileged user namespaces to programs without a profile, and WebKitGTK's
+  sandbox needs them. The `.deb` now installs an AppArmor profile for ivpterm that
+  allows them (only where AppArmor 4 restricts them; removed with the package). A binary
+  started without the profile runs WebKit unsandboxed instead of crashing: it only
+  shows ivpterm's own page.
+
 ## [0.8.5] - 2026-12-05
 
 ### Fixed

@@ -26,6 +26,7 @@ func main() {
 	if handled, code := cli.Run(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	allowWebKitToStart()
 	app := NewApp(assets)
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

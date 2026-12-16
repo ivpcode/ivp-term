@@ -61,7 +61,7 @@ Grab the latest build from the **[Releases page](https://github.com/ivpcode/ivp-
 |---|---|---|
 | macOS 12+ (Apple Silicon & Intel) | `ivpterm-<ver>-macos-universal.dmg` | Drag to Applications. The build is ad-hoc signed: on first launch right-click → **Open**. |
 | Windows 10/11 | `ivpterm-<ver>-windows-amd64-setup.exe` | Installs WebView2 if missing. |
-| Ubuntu 24.04+ / Debian 13+ | `ivpterm_<ver>_amd64.deb` | `sudo apt install ./ivpterm_<ver>_amd64.deb` (not `dpkg -i`: apt installs the GTK/WebKit dependencies) |
+| Ubuntu 24.04+ / Debian 13+ | `ivpterm_<ver>_amd64.deb` | `sudo apt install ./ivpterm_<ver>_amd64.deb` (not `dpkg -i`: apt installs the GTK/WebKit dependencies). On Ubuntu it also installs an AppArmor profile so WebKit's sandbox can start. |
 | Servers (Linux amd64/arm64, macOS) | `ivpt-<ver>-linux-<arch>.tar.gz`, `ivpt-<ver>-macos-universal.tar.gz` | Command line only, see [Server edition](#server-edition). |
 
 ## Sessions over SSH

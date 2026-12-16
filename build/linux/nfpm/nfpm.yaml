@@ -17,6 +17,8 @@ license: "MIT"
 release: "1"
 
 contents:
+  - src: "./build/linux/apparmor/ivpterm"
+    dst: "/usr/share/ivpterm/apparmor/ivpterm"
   - src: "./bin/ivpterm"
     dst: "/usr/local/bin/ivpterm"
   - src: "/usr/local/bin/ivpterm"
@@ -48,7 +50,8 @@ overrides:
 
 # scripts section to ensure desktop database is updated after install
 scripts:
-  postinstall: "./build/linux/nfpm/scripts/postinstall.sh"
+  postinstall: "./build/linux/postinstall.sh"
+  postremove: "./build/linux/postremove.sh"
   # You can also add preremove, postremove if needed
   # preremove: "./build/linux/nfpm/scripts/preremove.sh"
   # postremove: "./build/linux/nfpm/scripts/postremove.sh"

@@ -1,0 +1,13 @@
+# AppArmor profile for ivpterm (installed by the .deb on Ubuntu 23.10+ and similar).
+# Those systems forbid unprivileged user namespaces to programs without a profile,
+# and WebKitGTK needs them for its sandbox (bubblewrap): without this the window
+# never opens ("bwrap: setting up uid map: Permission denied"). Like the profiles
+# Ubuntu ships for browsers, it confines nothing else.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ivpterm /usr/local/bin/ivpterm flags=(unconfined) {
+  userns,
+
+  include if exists <local/ivpterm>
+}
