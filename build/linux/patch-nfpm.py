@@ -17,6 +17,15 @@ for marker, entry in extra:
     if marker not in s:
         s = s.replace("contents:\n", "contents:\n" + entry, 1)
 
+# Our own menu entry, named after the application id so the dock matches the window
+# (Wails generates ivpterm.desktop), and the icon in the sizes desktops look for.
+s = re.sub(r'(?m)^  - src: "[^"]*\.desktop"\n    dst: "/usr/share/applications/[^"]*"\n', "", s)
+s = re.sub(r'(?m)^  - src: "[^"]*"\n    dst: "/usr/share/icons/hicolor/[^"]*"\n', "", s)
+entries = '  - src: "./build/linux/com.ivpcode.ivpterm.desktop"\n    dst: "/usr/share/applications/com.ivpcode.ivpterm.desktop"\n'
+for size in (48, 64, 128, 256, 512):
+    entries += f'  - src: "./build/linux/icons/{size}.png"\n    dst: "/usr/share/icons/hicolor/{size}x{size}/apps/ivpterm.png"\n'
+s = s.replace("contents:\n", "contents:\n" + entries, 1)
+
 s = re.sub(r'(?m)^  postinstall: .*$', '  postinstall: "./build/linux/postinstall.sh"', s)
 if not re.search(r'(?m)^  postremove: ', s):
     s = re.sub(r'(?m)^(  postinstall: .*)$', r'\1\n  postremove: "./build/linux/postremove.sh"', s, count=1)

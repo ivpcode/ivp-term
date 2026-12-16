@@ -39,6 +39,10 @@ func NewApp(assets embed.FS) *App {
 			// Like Terminal.app: closing the last window keeps the app alive.
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
+		// The id GNOME and KDE match windows to the menu entry with: the .desktop file
+		// is com.ivpcode.ivpterm.desktop (the default, org.wails.ivpterm, matched
+		// nothing, so the dock showed a generic icon).
+		Linux: application.LinuxOptions{ApplicationID: "com.ivpcode.ivpterm"},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.ivpcode.ivpterm",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {

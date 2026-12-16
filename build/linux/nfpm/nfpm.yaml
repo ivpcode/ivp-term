@@ -17,6 +17,18 @@ license: "MIT"
 release: "1"
 
 contents:
+  - src: "./build/linux/com.ivpcode.ivpterm.desktop"
+    dst: "/usr/share/applications/com.ivpcode.ivpterm.desktop"
+  - src: "./build/linux/icons/48.png"
+    dst: "/usr/share/icons/hicolor/48x48/apps/ivpterm.png"
+  - src: "./build/linux/icons/64.png"
+    dst: "/usr/share/icons/hicolor/64x64/apps/ivpterm.png"
+  - src: "./build/linux/icons/128.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/ivpterm.png"
+  - src: "./build/linux/icons/256.png"
+    dst: "/usr/share/icons/hicolor/256x256/apps/ivpterm.png"
+  - src: "./build/linux/icons/512.png"
+    dst: "/usr/share/icons/hicolor/512x512/apps/ivpterm.png"
   - src: "./build/linux/apparmor/ivpterm"
     dst: "/usr/share/ivpterm/apparmor/ivpterm"
   - src: "./bin/ivpterm"
@@ -24,10 +36,6 @@ contents:
   - src: "/usr/local/bin/ivpterm"
     dst: "/usr/local/bin/ivpt"
     type: symlink
-  - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/ivpterm.png"
-  - src: "./build/linux/ivpterm.desktop"
-    dst: "/usr/share/applications/ivpterm.desktop"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:

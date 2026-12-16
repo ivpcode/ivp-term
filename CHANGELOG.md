@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-16
+
+### Fixed
+- Linux: the dock (Ubuntu's left bar) showed a generic grey icon. The window's id was
+  Wails' default `org.wails.ivpterm` and matched no menu entry: the app is now
+  `com.ivpcode.ivpterm`, with a matching `com.ivpcode.ivpterm.desktop`
+  (`StartupWMClass` too, for X11). The icon is installed at 48–512 px.
+
 ## [0.8.6] - 2026-12-16
 
 ### Fixed
